@@ -13,6 +13,7 @@ import { useOfficialPlanLabels } from "@/components/features/training-plan/useOf
 import { draftFromRows, getOfficialPlanTags, isOfficialPlanInCategory, isOfficialPlanMatchingQuery, OfficialPlanSort, PlanSummary, sortOfficialPlans } from "@/components/features/training-plan/model"
 import { getTakenDays, useMyPlans, useOfficialPlans } from "@/components/features/training-plan/usePlans"
 import { useLoggedInUser } from "@/contexts/LoggedInUserContext"
+import { useAuthSheet } from "@/components/features/auth/AuthSheetProvider"
 
 import type { OfficialTrainingPlanExercise } from "@/types/models"
 
@@ -25,6 +26,7 @@ export default function CopyTrainingPlanScreen() {
     const { t } = useTranslation() // Initializes The Translations
 
     const { logged_in_user } = useLoggedInUser() // Gets The Logged In User
+    const auth_sheet = useAuthSheet() // Opens The Login Sheet
 
     const { state, plans, refetch, is_refreshing } = useOfficialPlans() // Loads The Official Plans
     const { plans: my_plans } = useMyPlans(logged_in_user !== null) // Loads Own Plans (For Days Already In Use)
@@ -80,6 +82,7 @@ export default function CopyTrainingPlanScreen() {
                 is_subscriber_plan = {first_row?.is_for_subscribers === true}
                 details = {details}
                 details_label = {details_label}
+                onRequireLogin = {() => auth_sheet.open("login_form")}
             />
         )
     }

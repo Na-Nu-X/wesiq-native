@@ -1917,5 +1917,7 @@
     "Zrušiť odpovedanie": "Cancel reply",
     "Zobraziť pôvodnú správu": "Show the original message",
     "Pôvodnú správu sa nepodarilo nájsť.": "Couldn't find the original message.",
-    "Je staršia ako načítané správy. Posuňte sa vyššie a skúste to znova.": "It's older than the loaded messages. Scroll up and try again."
+    "Je staršia ako načítané správy. Posuňte sa vyššie a skúste to znova.": "It's older than the loaded messages. Scroll up and try again.",
+    "Uložiť": "Save",
+    "Uložený": "Saved"
 }

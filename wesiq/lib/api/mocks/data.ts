@@ -58,6 +58,7 @@ export const MOCK_LOGGED_IN_USER:LoggedInUser = {
     followers_amount: 4,
     subscription: { plan: "premium", is_active: true },
     data_saving_mode: false,
+    saved_official_training_plans: []
 }
 
 // ---------- Posts ----------

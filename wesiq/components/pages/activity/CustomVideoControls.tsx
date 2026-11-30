@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
-import { View, StyleSheet, Text, LayoutChangeEvent, GestureResponderEvent, Platform } from "react-native"
+import { View, StyleSheet, LayoutChangeEvent, GestureResponderEvent, Platform } from "react-native"
+import { PlainText as Text } from "@/components/ui/Text"
 import { SECONDARY_COLOR, BLUE_COLOR, transparentize, LIGHT_BLUE_COLOR, DARK_BLUE_COLOR, MAIN_COLOR } from "@/constants/colors"
 import { BIG_BORDER_RADIUS } from "@/constants/borders"
 import Icon from "@/components/Icon"

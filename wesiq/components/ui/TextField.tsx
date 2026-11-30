@@ -1,7 +1,7 @@
 import { ComponentRef, forwardRef, ReactNode, useState } from "react"
 import { Platform, StyleProp, StyleSheet, TextInput, TextInputProps, View, ViewStyle } from "react-native"
 import { useTranslation } from "react-i18next"
-import { colors, layout, radii, spacing, typography } from "@/theme"
+import { colors, fonts, layout, radii, spacing, typography } from "@/theme"
 import Text from "./Text"
 import Icon, { IconName } from "./Icon"
 import IconButton from "./IconButton"
@@ -212,6 +212,7 @@ const styles = StyleSheet.create({
         paddingVertical: spacing.sm,
         color: colors.text,
         ...typography.body,
+        fontFamily: fonts.body,
         lineHeight: undefined, // A Fixed Line Height Misaligns The Caret On iOS
     },
 

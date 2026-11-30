@@ -1,4 +1,5 @@
-import { StyleSheet, View, Text } from "react-native"
+import { StyleSheet, View } from "react-native"
+import { PlainText as Text } from "@/components/ui/Text"
 import { Avatar } from "@/components/ui"
 import { SECONDARY_COLOR } from "@/constants/colors"
 import { useTranslation } from "react-i18next"

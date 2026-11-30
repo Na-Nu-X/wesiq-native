@@ -62,3 +62,6 @@ export const saveTrainingPlan = (rows:ManageTrainingPlanRow[]):Promise<ApiResult
 export const deleteTrainingPlan = (training_plan_key:string):Promise<ApiResult<ApiEnvelope>> => {
     return apiPost("manage-training-plan/", [{ action: "delete_training_plan", training_plan_key }])
 }
+
+// Function For Toggle Official Training Plan Save
+export const toggleOfficialTrainingPlanSave = (training_plan_key:string) => apiPost("toggle-official-training-plan-save/", { training_plan_key })

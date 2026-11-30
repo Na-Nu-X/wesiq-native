@@ -4,7 +4,7 @@ import { Platform, StyleSheet } from "react-native"
 import { Tabs } from "expo-router"
 import { useTranslation } from "react-i18next"
 import { Avatar, Icon } from "@/components/ui"
-import { colors, layout } from "@/theme"
+import { bodyFont, colors, layout } from "@/theme"
 import { haptics } from "@/lib/haptics"
 import { useLoggedInUser } from "@/contexts/LoggedInUserContext"
 import { useAuthSheet } from "@/components/features/auth/AuthSheetProvider"
@@ -51,7 +51,7 @@ export default function TabsLayout() {
                 <Tabs.Screen name = "index" options = {{ title: t("Domov"), tabBarIcon: tabIcon("house") }} />
                 <Tabs.Screen name = "chat" options = {{ title: t("Správy"), tabBarIcon: tabIcon("comment") }} />
                 <Tabs.Screen name = "activity" options = {{ title: t("Tréningy"), tabBarIcon: tabIcon("dumbbell") }} />
-                <Tabs.Screen name = "blog" options = {{ title: t("Blog"), tabBarIcon: tabIcon("book-open") }} />
+                {/* <Tabs.Screen name = "blog" options = {{ title: t("Blog"), tabBarIcon: tabIcon("book-open") }} /> */}
 
                 <Tabs.Screen
                     name = "me"
@@ -96,6 +96,6 @@ const styles = StyleSheet.create({
 
     label: {
         fontSize: 11,
-        fontWeight: "600",
+        fontFamily: bodyFont("600"),
     },
 })

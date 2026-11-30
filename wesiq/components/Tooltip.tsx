@@ -1,7 +1,8 @@
 import { SMALL_BORDER_RADIUS } from "@/constants/borders"
 import { SECONDARY_COLOR, transparentize } from "@/constants/colors"
 import { useEffect, useState } from "react"
-import { Animated, DimensionValue, Text, View, StyleSheet } from "react-native"
+import { Animated, DimensionValue, View, StyleSheet } from "react-native"
+import { PlainText as Text } from "@/components/ui/Text"
 
 type TooltipProps = {
     text:string,

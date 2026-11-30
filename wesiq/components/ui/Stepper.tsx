@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { StyleSheet, TextInput, View } from "react-native"
 import { useTranslation } from "react-i18next"
-import { colors, layout, radii, spacing, typography } from "@/theme"
+import { colors, layout, radii, spacing, typography, withBodyFont } from "@/theme"
 import { haptics } from "@/lib/haptics"
 import IconButton from "./IconButton"
 import Text from "./Text"
@@ -128,7 +128,7 @@ const styles = StyleSheet.create({
         paddingVertical: 0,
         textAlign: "center",
         color: colors.text,
-        ...typography.heading,
+        ...withBodyFont(typography.heading),
         fontVariant: ["tabular-nums"],
     },
 })

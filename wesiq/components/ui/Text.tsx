@@ -1,5 +1,5 @@
 import { Text as NativeText, TextProps as NativeTextProps, StyleSheet, TextStyle } from "react-native"
-import { colors, typography } from "@/theme"
+import { colors, typography, withBodyFont } from "@/theme"
 
 import type { ColorToken, TypographyVariant } from "@/theme"
 
@@ -23,18 +23,24 @@ export default function Text({
         <NativeText
             maxFontSizeMultiplier = {maxFontSizeMultiplier}
 
-            style = {[
+            // Flattened So The Final fontWeight (Variant Or Override) Picks The Poppins Family
+            style = {withBodyFont(StyleSheet.flatten([
                 styles.base,
                 typography[variant],
                 { color: colors[color] },
                 align ? { textAlign: align } : null,
                 is_tabular ? styles.tabular : null,
                 style,
-            ]}
+            ]) ?? {})}
 
             {...props}
         />
     )
+}
+
+// Function For Render A Plain Native Text In Poppins (No Variant Or Color, For Older Components With Their Own Styles)
+export function PlainText({ style, ...props }:NativeTextProps) {
+    return <NativeText style = {withBodyFont(StyleSheet.flatten(style) ?? {})} {...props} />
 }
 
 const styles = StyleSheet.create({

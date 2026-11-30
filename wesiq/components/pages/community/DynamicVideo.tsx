@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, RefObject, useMemo } from "react"
-import { View, Image, StyleSheet, Text, Pressable, Modal, AppState, AppStateStatus, NativeEventSubscription, Platform, useWindowDimensions } from "react-native"
+import { View, Image, StyleSheet, Pressable, Modal, AppState, AppStateStatus, NativeEventSubscription, Platform, useWindowDimensions } from "react-native"
+import { PlainText as Text } from "@/components/ui/Text"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { API_URL, DOMAIN } from "@/constants/general"
 import { BLUE_COLOR, LIGHT_BLUE_COLOR, MAIN_COLOR, SECONDARY_COLOR, transparentize } from "@/constants/colors"

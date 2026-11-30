@@ -1,4 +1,5 @@
-import { Text, View, StyleSheet } from "react-native"
+import { View, StyleSheet } from "react-native"
+import { PlainText as Text } from "@/components/ui/Text"
 import { useTranslation } from "react-i18next"
 import { colors, spacing, typography } from "@/theme"
 

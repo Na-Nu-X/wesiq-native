@@ -12,7 +12,8 @@ import { DarkTheme, Theme, ThemeProvider } from "@react-navigation/native"
 import { useFonts } from "expo-font"
 import { Bungee_400Regular } from "@expo-google-fonts/bungee"
 import { Orbitron_400Regular } from "@expo-google-fonts/orbitron"
-import { colors, spacing } from "@/theme"
+import { Poppins_400Regular, Poppins_500Medium, Poppins_600SemiBold, Poppins_700Bold, Poppins_800ExtraBold } from "@expo-google-fonts/poppins"
+import { bodyFont, colors, spacing } from "@/theme"
 import { AuthSheetProvider } from "@/components/features/auth/AuthSheetProvider"
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet" // Older Components Still Use @gorhom Sheets
 import { useEffect } from "react"
@@ -44,6 +45,14 @@ const NAVIGATION_THEME:Theme = {
         border: colors.divider,
         notification: colors.danger,
     },
+
+    // Poppins For Native Headers And Other Navigation Text
+    fonts: {
+        regular: { fontFamily: bodyFont("400"), fontWeight: "normal" },
+        medium: { fontFamily: bodyFont("500"), fontWeight: "normal" },
+        bold: { fontFamily: bodyFont("600"), fontWeight: "normal" },
+        heavy: { fontFamily: bodyFont("700"), fontWeight: "normal" },
+    },
 }
 
 // Function For Render The App Content
@@ -60,8 +69,13 @@ function AppContent() {
         else if(Platform.OS === "android") syncPurchasesUser(process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY ?? "", user_id) // Android (Public "goog_" Key)
     }, [user_id])
 
-    // Loads The Brand Fonts (UI Text Uses The System Font)
+    // Loads The UI Font (Poppins, One File Per Weight) And The Brand Fonts
     const [are_fonts_loaded, fonts_error] = useFonts({
+        Poppins_400Regular,
+        Poppins_500Medium,
+        Poppins_600SemiBold,
+        Poppins_700Bold,
+        Poppins_800ExtraBold,
         Bungee_400Regular,
         Orbitron_400Regular,
     })

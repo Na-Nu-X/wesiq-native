@@ -1,4 +1,5 @@
-import { ScrollView, View, StyleSheet, Text, Pressable } from "react-native"
+import { ScrollView, View, StyleSheet, Pressable } from "react-native"
+import { PlainText as Text } from "@/components/ui/Text"
 import FontAwesome6 from "@expo/vector-icons/FontAwesome6"
 import { BLUE_COLOR, DARK_BLUE_COLOR, SECONDARY_COLOR, transparentize } from "@/constants/colors"
 import { useTranslation } from "react-i18next"

@@ -58,7 +58,8 @@ export interface LoggedInUser {
     follow_requests:FollowRequest[]|null, // Null For Public Accounts
     followers_amount:number,
     subscription:SubscriptionInfo|null,
-    data_saving_mode:boolean
+    data_saving_mode:boolean,
+    saved_official_training_plans:string[]
 }
 
 export interface FollowerRelation {
