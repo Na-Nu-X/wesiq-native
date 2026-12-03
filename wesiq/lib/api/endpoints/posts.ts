@@ -51,12 +51,10 @@ export const getProcessingPosts = (signal?:AbortSignal):Promise<ApiResult<ApiEnv
 
 // ---------- Post Actions ----------
 
-// Function For Toggle The Post Like
-export const togglePostLike = (post_id:PostId) => apiPost("toggle-post-like/", { post_id })
-// Function For Toggle The Post Save
-export const togglePostSave = (post_id:PostId) => apiPost("toggle-post-save/", { post_id })
-// Function For Delete The Post
-export const deletePost = (post_id:PostId) => apiPost("delete-post/", { post_id })
+
+export const togglePostLike = (post_id:PostId) => apiPost("toggle-post-like/", { post_id }) // Function For Toggle The Post Like
+export const togglePostSave = (post_id:PostId) => apiPost("toggle-post-save/", { post_id }) // Function For Toggle The Post Save
+export const deletePost = (post_id:PostId) => apiPost("delete-post/", { post_id }) // Function For Delete The Post
 
 export type ReportReason = "spam"|"harassment"|"hate_speech"|"misinformation"|"explicit_content"|"other"
 export const REPORT_REASONS:readonly ReportReason[] = ["spam", "harassment", "hate_speech", "misinformation", "explicit_content", "other"] // Defines The Report Reasons

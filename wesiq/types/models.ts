@@ -482,3 +482,56 @@ export interface Article {
     average_rating:number|null, // Null Until Someone Rates It
     user?:{ username:string } // Only In The Article List (get-article/ Doesn't Send It)
 }
+
+// ---------- Friends Activity (Shared Workouts) ----------
+
+export type FriendActivityId = string // Shared Activities Are Identified By Their Public ID (Not The Database ID)
+
+export interface FriendActivityAuthor extends UserListItem {
+    private_account:boolean,
+    has_follow:boolean,
+    has_pending_follow_request:boolean
+}
+
+export interface FriendActivityMedia {
+    id:number,
+    file:string|null,
+    thumbnail:string|null, // Video Cover (Generated From The First Second When None Was Picked)
+    is_video:boolean,
+    is_muted:boolean
+}
+
+// Recorded Workout Copied By The Server From The Saved Activity (Never Sent By The Client)
+export interface FriendActivityWorkout {
+    elapsed_time:number, // Seconds
+    gained_xp:number,
+    type:string|null, // Training Plan Title (Null For A Free Stopwatch Workout)
+    training_plan_summary:ActivitySummaryExercise[]
+}
+
+export interface FriendActivity {
+    id:FriendActivityId,
+    user:FriendActivityAuthor,
+    description:string|null,
+    location:string|null,
+    coordinates:Coordinates|null,
+    workout:FriendActivityWorkout|null, // Null When Only Photos / Videos Were Shared
+    media:FriendActivityMedia[], // Only The Already Processed Media
+    processing_media_amount:number,
+    allow_comments:boolean,
+    likes:number,
+    likes_from_users:number[],
+    comments_amount:number,
+    created_at:ISODateString
+}
+
+export interface FriendsActivityComment {
+    id:number,
+    user:UserListItem,
+    comment:string,
+    likes:number,
+    likes_from_users:number[],
+    creation_time:ISODateString,
+    parent_id:number|null,
+    level:number // 1 Is A Root Comment, The Server Allows Replies Up To Level 5
+}

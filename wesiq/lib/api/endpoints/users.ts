@@ -4,7 +4,7 @@ import { apiPost } from "@/lib/api/client"
 import { envelopeWith, isArrayOf, isNumber, isRecord, isString } from "@/lib/api/guards"
 
 import type { ApiEnvelope, ApiResult } from "@/types/api"
-import type { PostId, UserListItem } from "@/types/models"
+import type { FriendActivityId, PostId, UserListItem } from "@/types/models"
 
 // ---------- Search ----------
 
@@ -54,6 +54,11 @@ const likingUsersGuard = envelopeWith({ users: (value:unknown):value is UserList
 // Function For Get The Users Who Liked Post
 export const getUsersWhoLikedPost = (post_id:PostId, signal?:AbortSignal):Promise<ApiResult<ApiEnvelope & { users:UserListItem[] }>> => {
     return apiPost("get-users-who-liked-post/", { post_id }, { signal, guard: likingUsersGuard })
+}
+
+// Function For Get The Users Who Liked A Shared Activity
+export const getUsersWhoLikedActivity = (activity_id:FriendActivityId, signal?:AbortSignal):Promise<ApiResult<ApiEnvelope & { users:UserListItem[] }>> => {
+    return apiPost("get-users-who-liked-activity/", { activity_id }, { signal, guard: likingUsersGuard })
 }
 
 // ---------- Follow State ----------

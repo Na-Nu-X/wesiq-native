@@ -8,6 +8,7 @@ import { Button, Card, Chip, Header, Icon, Screen, Skeleton, Text, ThemedRefresh
 import { colors, layout, radii, spacing } from "@/theme"
 import { haptics } from "@/lib/haptics"
 import { confirmAction, showAlert } from "@/lib/alert"
+import { emitAppEvent } from "@/lib/events"
 import { useApiQuery } from "@/hooks/useApiQuery"
 import { useLoggedInUser } from "@/contexts/LoggedInUserContext"
 import { useAuthSheet } from "@/components/features/auth/AuthSheetProvider"
@@ -25,9 +26,10 @@ import { useActivityTimer } from "@/components/features/activity/useActivityTime
 import { buildSessionSummary, useWorkoutSession } from "@/components/features/activity/useWorkoutSession"
 import { useXpToast } from "@/components/features/activity/useXpToast"
 import { calculateGainedXp, getChallengeRule, LiveProgressInput } from "@/components/features/activity/xp"
+import PublishActivitySheet, { PublishableWorkout } from "@/components/features/friends-activity/PublishActivitySheet"
 
 import type { PlanSummary } from "@/components/features/training-plan/model"
-import type { OfficialTask, TrainingPlanExercise } from "@/types/models"
+import type { ActivitySummaryExercise, OfficialTask, TrainingPlanExercise } from "@/types/models"
 
 export default function ActivityScreen() {
     const { t } = useTranslation() // Initializes The Translations
@@ -39,6 +41,7 @@ export default function ActivityScreen() {
     const xp_toast = useXpToast() // Gets The XP Toast
     const [is_saving, setIsSaving] = useState<boolean>(false) // Stores If It Is Saving
     const [now, setNow] = useState<number>(() => Date.now()) // Stores The Current Time
+    const [publishable_workout, setPublishableWorkout] = useState<PublishableWorkout|null>(null) // Stores The Just Saved Workout Offered For Sharing With Friends
 
     // ---------- Data ----------
 
@@ -191,13 +194,16 @@ export default function ActivityScreen() {
 
         setIsSaving(true) // Sets The Saving State
 
+        const workout_type:string|null = is_plan_session && selected_plan ? selected_plan.title : null // Gets The Plan Title
+        const training_plan_summary:ActivitySummaryExercise[]|null = is_plan_session && selected_plan ? buildSessionSummary(session.state.durations, selected_plan.rows, boost_expiration) : null // Gets The Time Per Exercise
+
         // Gets The Response
         const response = await recordActivity({
             elapsed_time: Math.round(elapsed_ms),
             gained_xp: final_xp,
-            type: is_plan_session && selected_plan ? selected_plan.title : null,
+            type: workout_type,
             day: is_plan_session && selected_plan ? selected_plan.day : null,
-            training_plan_summary: is_plan_session && selected_plan ? buildSessionSummary(session.state.durations, selected_plan.rows, boost_expiration) : null,
+            training_plan_summary,
         })
 
         setIsSaving(false) // Sets The Saving State
@@ -216,6 +222,17 @@ export default function ActivityScreen() {
 
         stats_query.reload() // Silent Reloads (refetch Would Scroll The Screen To The Top On iOS)
         history_query.reload()
+
+        // Offers Sharing The Saved Workout With Friends (The Server Copies Its Own Duration And XP)
+        if(typeof response.data.activity_id === "number") {
+            setPublishableWorkout({
+                activity_id: response.data.activity_id,
+                elapsed_time: Math.round(elapsed_ms / 1000),
+                gained_xp: response.data.gained_xp ?? final_xp,
+                type: workout_type,
+                training_plan_summary: training_plan_summary ?? [],
+            })
+        }
     }
 
     // Function For Keep The Stopwatch Running While Moving Through The Plan
@@ -261,15 +278,23 @@ export default function ActivityScreen() {
                         icon = "plus"
                         onPress = {() => router.push("/activity/new")}
                     />
+
                     <Chip
                         label = {t("Moje plány")}
                         icon = "pen"
                         onPress = {() => router.push("/activity/edit")}
                     />
+                    
                     <Chip
                         label = {t("Hotové plány")}
                         icon = "copy"
                         onPress = {() => router.push("/activity/copy")}
+                    />
+
+                    <Chip
+                        label = {t("Aktivita priateľov")}
+                        icon = "user-group"
+                        onPress = {() => router.push("/friends-activity")}
                     />
                 </ScrollView>
 
@@ -382,6 +407,17 @@ export default function ActivityScreen() {
             </ActivityScroll>
 
             {xp_toast.element}
+
+            <PublishActivitySheet
+                visible = {publishable_workout !== null}
+                workout = {publishable_workout}
+                onClose = {() => setPublishableWorkout(null)}
+                onPublished = {() => {
+                    setPublishableWorkout(null) // Closes The Share Sheet
+                    emitAppEvent("activities_changed") // Reloads A Mounted Friends Activity Feed
+                    router.push("/friends-activity")
+                }}
+            />
         </Screen>
     )
 }

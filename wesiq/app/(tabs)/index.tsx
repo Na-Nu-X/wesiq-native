@@ -4,7 +4,7 @@ import { useCallback, useState } from "react"
 import { ActivityIndicator, FlatList, ListRenderItemInfo, StyleSheet, View } from "react-native"
 import { router } from "expo-router"
 import { useTranslation } from "react-i18next"
-import { Button, EmptyState, ErrorState, Header, IconButton, Screen, Skeleton, Text, TextField, ThemedRefreshControl } from "@/components/ui"
+import { Button, Chip, EmptyState, ErrorState, Header, IconButton, Screen, Skeleton, Text, TextField, ThemedRefreshControl } from "@/components/ui"
 import { colors, fonts, layout, radii, spacing } from "@/theme"
 import { emitAppEvent } from "@/lib/events"
 import { useDebouncedValue } from "@/hooks/useDebouncedValue"
@@ -69,6 +69,12 @@ export default function HomeScreen() {
                 autoCapitalize = "none"
                 returnKeyType = "search"
                 clearButtonMode = "while-editing"
+            />
+
+            <Chip
+                label = {t("Zdieľaná aktivita priateľov")}
+                icon = "user-group"
+                onPress = {() => router.push("/friends-activity")}
             />
 
             {uploads.processing_posts.map((post:ProcessingPost) => (
@@ -155,6 +161,7 @@ export default function HomeScreen() {
                                     variant = "soft"
                                     size = {38}
                                 />
+
                                 <IconButton
                                     icon = "plus"
                                     accessibility_label = {t("Nový príspevok")}

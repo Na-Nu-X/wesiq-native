@@ -1,10 +1,11 @@
 // Activity Endpoints (Recorded Workouts, Statistics, XP Boost, Daily Challenges And Custom Tasks)
 
 import { apiGet, apiPost } from "@/lib/api/client"
+import { uploadWithProgress } from "@/lib/api/upload"
 import { envelopeWith, isArrayOf, isBoolean, isNumber, isRecord, isString } from "@/lib/api/guards"
 
 import type { ApiEnvelope, ApiResult } from "@/types/api"
-import type { Activity, ActivitySummaryExercise, CustomTask, OfficialTask } from "@/types/models"
+import type { Activity, ActivitySummaryExercise, CustomTask, FriendActivity, FriendActivityId, FriendsActivityComment, OfficialTask } from "@/types/models"
 
 // ---------- Statistics And History ----------
 
@@ -37,8 +38,13 @@ export interface NewActivity {
     training_plan_summary:ActivitySummaryExercise[]|null // Elapsed Time In Seconds Per Exercise
 }
 
+export interface RecordedActivityResult extends ApiEnvelope {
+    gained_xp:number,
+    activity_id?:number|null // The Saved Workout (Can Be Shared With Friends Once), Missing On Older Servers
+}
+
 // Function For Record The Activity
-export const recordActivity = (new_activity_data:NewActivity):Promise<ApiResult<ApiEnvelope>> => apiPost("new-activity/", { new_activity_data })
+export const recordActivity = (new_activity_data:NewActivity):Promise<ApiResult<RecordedActivityResult>> => apiPost("new-activity/", { new_activity_data })
 
 // ---------- XP Boost (30 Minutes Of Double XP, Once A Day) ----------
 
@@ -104,3 +110,80 @@ export const deleteCustomTask = (task_id:number) => apiPost("delete-custom-task/
 export const deleteCompletedCustomTasks = (completed_custom_tasks_ids:number[]) => apiPost("delete-completed-custom-tasks/", { completed_custom_tasks_ids })
 // Function For Reorder Custom Tasks
 export const reorderCustomTasks = (tasks_ids:number[]) => apiPost("change-custom-tasks-order/", { tasks_ids })
+
+// ---------- Friends Activity (Shared Workouts) ----------
+
+// Function For Check If Friend Activity
+const isFriendActivity = (value:unknown):value is FriendActivity => {
+    return isRecord(value) && isString(value.id) && isRecord(value.user) && isNumber(value.user.id) && isString(value.user.username) && Array.isArray(value.media) && isNumber(value.likes) && Array.isArray(value.likes_from_users) && isBoolean(value.allow_comments)
+}
+
+// Function For Check If Comment
+const isComment = (value:unknown):value is FriendsActivityComment => {
+    return isRecord(value) && isNumber(value.id) && isString(value.comment) && isRecord(value.user) && isString(value.user.username) && isNumber(value.level)
+}
+
+export interface ActivityPage extends ApiEnvelope {
+    activities:FriendActivity[],
+    has_next:boolean
+}
+
+// Function For Get One Page Of The Friends Activity Feed (Own Activities And Activities Of Followed Users)
+export const getFriendsActivity = (page:number, signal?:AbortSignal):Promise<ApiResult<ActivityPage>> => {
+    return apiGet("get-friends-activity/", {
+        query: { page },
+        signal,
+        guard: envelopeWith<{ activities:FriendActivity[], has_next:boolean }>({ activities: (value:unknown):value is FriendActivity[] => isArrayOf(value, isFriendActivity), has_next: isBoolean }),
+    })
+}
+
+export interface ShareActivityResponse extends ApiEnvelope {
+    activity_id:FriendActivityId
+}
+
+// Function For Share An Activity (FormData With The Workout ID, Details And Photos / Videos)
+export const shareFriendsActivity = (form_data:FormData, onProgress:(progress:number) => void, signal?:AbortSignal):Promise<ApiResult<ShareActivityResponse>> => {
+    return uploadWithProgress<ShareActivityResponse>("upload-friends-activity/", form_data, { onProgress, signal })
+}
+
+export const toggleFriendsActivityLike = (activity_id:FriendActivityId) => apiPost("toggle-friends-activity-like/", { activity_id }) // Function For Toggle The Friends Activity Like
+export const deleteFriendsActivity = (activity_id:FriendActivityId) => apiPost("delete-friends-activity/", { activity_id }) // Function For Delete The Friends Activity
+
+// Only These Settings Are Sent (The Server Rejects Any Other)
+export type FriendsActivitySetting = "allow_comments"
+
+// Function For Edit The Friend Activity Setting
+export const editFriendActivitySetting = (activity_id:FriendActivityId, setting:FriendsActivitySetting, value:boolean) => apiPost("edit-friends-activity-settings/", { activity_id, setting, action: value })
+
+// ---------- Comments ----------
+
+export interface CommentsPage extends ApiEnvelope {
+    visible_comments:FriendsActivityComment[], // Root Comments Of The Page Plus Their Replies (Up To Level 5)
+    has_next:boolean
+}
+
+// Function For Get The Friend Activity Comments
+export const getFriendsActivityComments = (activity_id:FriendActivityId, page:number, signal?:AbortSignal):Promise<ApiResult<CommentsPage>> => {
+    return apiGet("get-friends-activity-comments/", {
+        query: { activity_id, page },
+        signal,
+        guard: envelopeWith<{ visible_comments:FriendsActivityComment[], has_next:boolean }>({ visible_comments: (value:unknown):value is FriendsActivityComment[] => isArrayOf(value, isComment), has_next: isBoolean }),
+    })
+}
+
+export interface AddedComment {
+    id:number,
+    user:{ id:number, username:string, profile_picture_name:string|null, subscription?:{ is_active:boolean }|null },
+    creation_time:string,
+    level:number
+}
+
+// Function For Add The Comment (parent_id Replies To Another Comment)
+export const addFriendsActivityComment = (activity_id:FriendActivityId, comment:string, parent_id:number|null):Promise<ApiResult<ApiEnvelope & { comment:AddedComment }>> => {
+    return apiPost("add-friends-activity-comment/", { activity_id, comment, parent_id }, {
+        guard: envelopeWith({ comment: (value:unknown):value is AddedComment => isRecord(value) && isNumber(value.id) && isRecord(value.user) && isNumber(value.level) }),
+    })
+}
+
+export const toggleFriendsActivityCommentLike = (comment_id:number) => apiPost("toggle-friends-activity-comment-like/", { comment_id }) // Function For Toggle The Friend Activity Comment Like
+export const deleteFriendsActivityComment = (comment_id:number) => apiPost("delete-friends-activity-comment/", { comment_id }) // Function For Delete The Friend Activity Comment

@@ -21,6 +21,7 @@ const tabIcon = (name:IconName) => {
             is_solid = {focused}
         />
     )
+    
     TabIcon.displayName = `TabIcon(${name})`
     return TabIcon
 }
@@ -52,6 +53,7 @@ export default function TabsLayout() {
                 <Tabs.Screen name = "chat" options = {{ title: t("Správy"), tabBarIcon: tabIcon("comment") }} />
                 <Tabs.Screen name = "activity" options = {{ title: t("Tréningy"), tabBarIcon: tabIcon("dumbbell") }} />
                 {/* <Tabs.Screen name = "blog" options = {{ title: t("Blog"), tabBarIcon: tabIcon("book-open") }} /> */}
+                <Tabs.Screen name = "friends-activity" options = {{ tabBarItemStyle: styles.hidden_tab }} />
 
                 <Tabs.Screen
                     name = "me"
@@ -92,6 +94,10 @@ const styles = StyleSheet.create({
         backgroundColor: colors.background_deep,
         borderTopColor: colors.divider,
         borderTopWidth: layout.hairline,
+    },
+
+    hidden_tab: {
+        display: "none",
     },
 
     label: {

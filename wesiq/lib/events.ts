@@ -2,7 +2,8 @@
 
 type EventMap = {
     training_plans_changed:void,
-    posts_changed:void // A Post Was Uploaded, Finished Processing Or Was Deleted
+    posts_changed:void, // A Post Was Uploaded, Finished Processing Or Was Deleted
+    activities_changed:void, // An Activity Was Uploaded, Finished Processing Or Was Deleted
 }
 
 type Listener<T> = (payload:T) => void

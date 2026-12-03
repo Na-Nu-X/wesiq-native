@@ -129,7 +129,7 @@ const isCompressTask = (value:unknown):value is CompressTask => {
 }
 
 // Function For Make File Names Unique (The Server Matches Files And Covers By Name)
-const makeUniqueName = (name:string, used_names:Set<string>):string => {
+export const makeUniqueName = (name:string, used_names:Set<string>):string => {
     if(!used_names.has(name)) {
         used_names.add(name)
         return name
@@ -148,7 +148,7 @@ const makeUniqueName = (name:string, used_names:Set<string>):string => {
 }
 
 // Function For Convert A Picker Asset To Draft Media
-const toDraftMedia = (asset:ImagePicker.ImagePickerAsset, index:number, used_names:Set<string>):DraftMedia => {
+export const toDraftMedia = (asset:ImagePicker.ImagePickerAsset, index:number, used_names:Set<string>):DraftMedia => {
     const is_video:boolean = asset.type === "video" || asset.type === "pairedVideo" // Stores The Information If The Asset Is A Video
     const fallback_name:string = `media_${Date.now()}_${index}.${is_video ? "mp4" : "jpg"}` // Gets The Fallback Name
 
