@@ -52,6 +52,7 @@ const getMessagePreview = (message:ChatRoomLastMessage|null):string => {
         case "post": return i18n.t("Zdieľaný príspevok")
         case "article": return i18n.t("Zdieľaný článok")
         case "voice": return i18n.t("Hlasová správa")
+        case "poll": return message.content || i18n.t("Anketa") // The Server Already Sends "username: 📊 Question"
         default: return message.content || (message.has_attachments ? i18n.t("Príloha") : "")
     }
 }
@@ -61,7 +62,7 @@ const toConversations = (rooms:ChatListRoom[]):Conversation[] => rooms.flatMap((
     const preview:string = getMessagePreview(room.last_message) // Gets The Preview
 
     if(room.is_group) {
-        const author:string|null = room.last_message && room.last_message.message_type !== "system" ? (room.last_message.is_sender ? i18n.t("Vy") : room.last_message.sender?.username ?? null) : null // Gets The Author
+        const author:string|null = room.last_message && room.last_message.message_type !== "system" && room.last_message.message_type !== "poll" ? (room.last_message.is_sender ? i18n.t("Vy") : room.last_message.sender?.username ?? null) : null // Gets The Author (A Poll Preview Already Starts With It)
         const title:string = room.name || i18n.t("Skupina") // Gets The Title
 
         return [{

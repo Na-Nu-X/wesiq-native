@@ -1941,5 +1941,21 @@
     "Zahodiť zdieľanie?": "Descartar o compartilhamento?",
     "Zdieľaná aktivita priateľov": "Atividade compartilhada dos amigos",
     "Zdieľať": "Compartilhar",
-    "Zdieľať aktivitu": "Compartilhar atividade"
+    "Zdieľať aktivitu": "Compartilhar atividade",
+    "Nová anketa": "Nova enquete",
+    "Vytvoriť anketu": "Criar enquete",
+    "Napr. Kedy si dáme spoločný tréning?": "Ex.: Quando vamos treinar juntos?",
+    "Možnosti odpovede": "Opções de resposta",
+    "Možnosť {{number}}": "Opção {{number}}",
+    "Odstrániť možnosť {{number}}": "Remover opção {{number}}",
+    "Možnosti sa nesmú opakovať.": "As opções não podem se repetir.",
+    "Pridať možnosť": "Adicionar opção",
+    "Najviac {{count}} možností": "No máximo {{count}} opções",
+    "Viac odpovedí": "Várias respostas",
+    "Členovia môžu označiť viac možností.": "Os membros podem marcar mais de uma opção.",
+    "Anketa": "Enquete",
+    "Jedna odpoveď": "Uma resposta",
+    "Hlasy: {{count}}": "Votos: {{count}}",
+    "Hlasujúci: {{count}}": "Votantes: {{count}}",
+    "Anketa je uzavretá": "Enquete encerrada"
 }

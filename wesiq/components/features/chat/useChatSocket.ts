@@ -20,6 +20,8 @@ export type OutgoingChatAction =
     | { action:"mark_as_read" }
     | { action:"send_attachment", attachment_ids:number[], message:string|null, reply_on?:number }
     | { action:"send_voice_message", voice_message_id:number, message:string|null, reply_on?:number }
+    | { action:"create_poll", question:string, options:string[], allow_multiple:boolean } // Group Chats Only
+    | { action:"vote_poll", chat_id:number, option_id:number } // Voting Again For The Same Option Takes The Vote Back
 
 const MAX_RETRY_DELAY_MS:number = 15000 // Defines The Max Retry Delay MS
 

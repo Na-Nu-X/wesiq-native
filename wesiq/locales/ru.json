@@ -1950,5 +1950,21 @@
     "Zahodiť zdieľanie?": "Отменить публикацию?",
     "Zdieľaná aktivita priateľov": "Опубликованная активность друзей",
     "Zdieľať": "Поделиться",
-    "Zdieľať aktivitu": "Поделиться активностью"
+    "Zdieľať aktivitu": "Поделиться активностью",
+    "Nová anketa": "Новый опрос",
+    "Vytvoriť anketu": "Создать опрос",
+    "Napr. Kedy si dáme spoločný tréning?": "Например: когда проведём совместную тренировку?",
+    "Možnosti odpovede": "Варианты ответа",
+    "Možnosť {{number}}": "Вариант {{number}}",
+    "Odstrániť možnosť {{number}}": "Удалить вариант {{number}}",
+    "Možnosti sa nesmú opakovať.": "Варианты не должны повторяться.",
+    "Pridať možnosť": "Добавить вариант",
+    "Najviac {{count}} možností": "Не более {{count}} вариантов",
+    "Viac odpovedí": "Несколько ответов",
+    "Členovia môžu označiť viac možností.": "Участники могут выбрать несколько вариантов.",
+    "Anketa": "Опрос",
+    "Jedna odpoveď": "Один ответ",
+    "Hlasy: {{count}}": "Голоса: {{count}}",
+    "Hlasujúci: {{count}}": "Проголосовали: {{count}}",
+    "Anketa je uzavretá": "Опрос закрыт"
 }

@@ -1950,5 +1950,21 @@
     "Zahodiť zdieľanie?": "Zahodit sdílení?",
     "Zdieľaná aktivita priateľov": "Sdílená aktivita přátel",
     "Zdieľať": "Sdílet",
-    "Zdieľať aktivitu": "Sdílet aktivitu"
+    "Zdieľať aktivitu": "Sdílet aktivitu",
+    "Nová anketa": "Nová anketa",
+    "Vytvoriť anketu": "Vytvořit anketu",
+    "Napr. Kedy si dáme spoločný tréning?": "Např. Kdy si dáme společný trénink?",
+    "Možnosti odpovede": "Možnosti odpovědi",
+    "Možnosť {{number}}": "Možnost {{number}}",
+    "Odstrániť možnosť {{number}}": "Odstranit možnost {{number}}",
+    "Možnosti sa nesmú opakovať.": "Možnosti se nesmí opakovat.",
+    "Pridať možnosť": "Přidat možnost",
+    "Najviac {{count}} možností": "Nejvýše {{count}} možností",
+    "Viac odpovedí": "Více odpovědí",
+    "Členovia môžu označiť viac možností.": "Členové mohou označit více možností.",
+    "Anketa": "Anketa",
+    "Jedna odpoveď": "Jedna odpověď",
+    "Hlasy: {{count}}": "Hlasy: {{count}}",
+    "Hlasujúci: {{count}}": "Hlasující: {{count}}",
+    "Anketa je uzavretá": "Anketa je uzavřená"
 }

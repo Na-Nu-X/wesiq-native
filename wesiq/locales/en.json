@@ -1940,5 +1940,21 @@
     "Zahodiť zdieľanie?": "Discard sharing?",
     "Zdieľaná aktivita priateľov": "Friends' shared activity",
     "Zdieľať": "Share",
-    "Zdieľať aktivitu": "Share activity"
+    "Zdieľať aktivitu": "Share activity",
+    "Nová anketa": "New poll",
+    "Vytvoriť anketu": "Create poll",
+    "Napr. Kedy si dáme spoločný tréning?": "E.g. When should we train together?",
+    "Možnosti odpovede": "Answer options",
+    "Možnosť {{number}}": "Option {{number}}",
+    "Odstrániť možnosť {{number}}": "Remove option {{number}}",
+    "Možnosti sa nesmú opakovať.": "Options can't repeat.",
+    "Pridať možnosť": "Add option",
+    "Najviac {{count}} možností": "Up to {{count}} options",
+    "Viac odpovedí": "Multiple answers",
+    "Členovia môžu označiť viac možností.": "Members can pick more than one option.",
+    "Anketa": "Poll",
+    "Jedna odpoveď": "One answer",
+    "Hlasy: {{count}}": "Votes: {{count}}",
+    "Hlasujúci: {{count}}": "Voters: {{count}}",
+    "Anketa je uzavretá": "Poll closed"
 }

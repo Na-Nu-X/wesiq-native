@@ -262,7 +262,25 @@ export interface MessageReaction {
     emoji:string
 }
 
-export type ChatMessageType = "text"|"post"|"article"|"voice"|"system"
+export type ChatMessageType = "text"|"post"|"article"|"voice"|"system"|"poll"
+
+// One Answer Of A Group Chat Poll
+export interface ChatPollOption {
+    id:number,
+    text:string,
+    votes_count:number,
+    voter_ids:number[] // Who Voted For It (Shows The Logged In User's Own Vote)
+}
+
+// Group Chat Poll (Sent With "poll" Messages And With "poll_updated" Socket Events)
+export interface ChatPoll {
+    id:number,
+    question:string,
+    allow_multiple:boolean,
+    is_closed:boolean,
+    total_voters:number, // People Who Voted (A Multiple-Choice Voter Counts Once)
+    options:ChatPollOption[]
+}
 
 // Quoted Preview Of The Message Being Replied To (Same Shape In The WebSocket And The Native API)
 export interface ChatReplyPreview {
@@ -283,6 +301,7 @@ export interface ChatMessage {
     post:SharedPost|null,
     voice_message:VoiceMessage|null,
     article:Article|null,
+    poll?:ChatPoll|null, // Only On "poll" Messages (Missing On Older Servers)
     is_read:boolean,
     is_edited:boolean,
     formatted_time:string,
@@ -352,7 +371,7 @@ export interface ChatListRoom {
     last_message:ChatRoomLastMessage|null
 }
 
-export type ChatSocketAction = "new"|"edit"|"delete"|"add_reaction"|"remove_reaction"|"new_message_notification"|"system"|"error"
+export type ChatSocketAction = "new"|"edit"|"delete"|"add_reaction"|"remove_reaction"|"new_message_notification"|"system"|"poll_updated"|"error"
 
 export interface ChatSocketEvent {
     action:ChatSocketAction,
@@ -371,6 +390,7 @@ export interface ChatSocketEvent {
     post:SharedPost|null,
     voice_message:VoiceMessage|null,
     article:Article,
+    poll?:ChatPoll|null, // New Poll Messages And "poll_updated" Events
     formatted_time?:string,
     sender_id:number,
     sender_username?:string,

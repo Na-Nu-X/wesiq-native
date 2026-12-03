@@ -51,7 +51,8 @@ interface ComposerProps {
     onCancelReply:() => void,
     onSend:() => void,
     is_sending:boolean,
-    is_disabled:boolean // Not Connected Yet
+    is_disabled:boolean, // Not Connected Yet
+    onOpenPoll?:() => void // Group Chats Only: Shows The Poll Button
 }
 
 // Function For Convert Decibels (From -60 dB - 0 dB To 0.05 - 1.0)
@@ -108,7 +109,8 @@ export default function Composer({
     onCancelReply,
     onSend, 
     is_sending, 
-    is_disabled 
+    is_disabled,
+    onOpenPoll
 }:ComposerProps) {
     const { t } = useTranslation() // Initializes The Translations
     const { logged_in_user } = useLoggedInUser() // Gets The Logged In User
@@ -444,6 +446,16 @@ export default function Composer({
                             size = {40}
                             icon_color = "primary"
                         />
+                        {!!onOpenPoll &&
+                            <IconButton
+                                icon = "square-poll-vertical"
+                                accessibility_label = {t("Vytvoriť anketu")}
+                                onPress = {onOpenPoll}
+                                is_disabled = {is_disabled}
+                                size = {40}
+                                icon_color = "primary"
+                            />
+                        }
                     </>
                 )}
 

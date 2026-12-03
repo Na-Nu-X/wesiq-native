@@ -1,6 +1,6 @@
 // One Chat Message (Text, Attachments, Shared Post, Reactions, Time, Edited And Read State)
 
-import { memo } from "react"
+import { memo, ReactNode } from "react"
 import { Platform, Pressable, StyleSheet, View } from "react-native"
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler"
 import Animated, { FadeIn, FadeOut, interpolate, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated"
@@ -62,7 +62,8 @@ interface MessageBubbleProps {
     is_highlighted?:boolean, // Briefly Highlighted After Jumping To It From A Reply
     is_group?:boolean, // Group Chat: Shows Who Wrote Incoming Messages, Hides Read Receipts (They Are Per Person In DMs Only)
     is_sender_name_visible?:boolean, // Group Chat: First Message Of A Run From One Sender (Shows The Username Above It)
-    is_sender_avatar_visible?:boolean // Group Chat: Last Message Of A Run From One Sender (Shows The Avatar Next To It)
+    is_sender_avatar_visible?:boolean, // Group Chat: Last Message Of A Run From One Sender (Shows The Avatar Next To It)
+    children?:ReactNode // Extra Content Shown Inside The Bubble (The Poll Card Of A Poll Message)
 }
 
 const GROUP_AVATAR_SIZE:number = 28 // Avatar Next To Incoming Group Messages
@@ -87,7 +88,8 @@ function MessageBubble({
     is_highlighted = false,
     is_group = false,
     is_sender_name_visible = false,
-    is_sender_avatar_visible = false
+    is_sender_avatar_visible = false,
+    children
 }:MessageBubbleProps) {
     const { t } = useTranslation() // Initializes The Translations
     const is_own:boolean = message.is_sender // Stores The Information If The Logged In User Sent It
@@ -517,7 +519,9 @@ function MessageBubble({
                         </Pressable>
                     ) : null}
 
-                    {message.content ? (
+                    {children}
+
+                    {message.content && message.message_type !== "poll" ? ( // A Poll's Text Is Its Question, Which The Poll Card Already Shows
                         <Text
                             variant = "body"
                             color = {is_own ? "on_primary" : "text"}

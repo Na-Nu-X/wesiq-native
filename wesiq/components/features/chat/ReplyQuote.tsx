@@ -25,6 +25,7 @@ export const getReplySummary = (reply:ChatReplyPreview):{ text:string, icon:Icon
         case "voice": return { text: i18n.t("Hlasová správa"), icon: "microphone" }
         case "post": return { text: i18n.t("Zdieľaný príspevok"), icon: "images" }
         case "article": return { text: i18n.t("Zdieľaný článok"), icon: "newspaper" }
+        case "poll": return { text: reply.content || i18n.t("Anketa"), icon: "square-poll-vertical" } // The Content Is The Question
         default: break
     }
 

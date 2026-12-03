@@ -14,7 +14,7 @@ import type { ChatMessage } from "@/types/models"
 export const REACTION_EMOJIS:readonly string[] = ["👍", "👎", "👏", "💪", "😀", "😂", "😍", "🙌", "🙏", "🤝", "🤣", "🤯"] // Defines The Reaction Emojis
 
 // Function For Check If A Message Can Be Edited (Own Text Message, Max. 15 Minutes Old; The Server Enforces The Same Rule)
-export const canEditMessage = (message:ChatMessage):boolean => message.is_sender && !message.is_older_than_15_minutes && !!message.content
+export const canEditMessage = (message:ChatMessage):boolean => message.is_sender && !message.is_older_than_15_minutes && !!message.content && message.message_type !== "poll" // A Poll's Text Is Its Question (The Server Refuses The Edit)
 
 interface MessageActionsSheetProps {
     message:ChatMessage|null,

@@ -5,11 +5,21 @@ import { envelopeWith, isArrayOf, isBoolean, isNumber, isRecord, isString } from
 import { toFormDataFile, UploadableFile } from "@/lib/api/upload"
 
 import type { ApiEnvelope, ApiResult } from "@/types/api"
-import type { ChatListRoom, ChatMessage, ChatReceiver, ChatRoom, SharedPost } from "@/types/models"
+import type { ChatListRoom, ChatMessage, ChatPoll, ChatPollOption, ChatReceiver, ChatRoom, SharedPost } from "@/types/models"
 
 // Function For Get The Shared Post Of A Message (The Server Sends An Empty Object "{}" When No Post Is Shared)
 export const toSharedPost = (value:unknown):SharedPost|null => {
     return isRecord(value) && isString(value.id) && isRecord(value.user) && isString(value.user.username) ? value as unknown as SharedPost : null
+}
+
+// Function For Check If Poll Option
+const isPollOption = (value:unknown):value is ChatPollOption => {
+    return isRecord(value) && isNumber(value.id) && isString(value.text) && isNumber(value.votes_count) && isArrayOf(value.voter_ids, isNumber)
+}
+
+// Function For Get The Poll Of A Message Or Socket Event (Null When It's Missing Or Malformed)
+export const toChatPoll = (value:unknown):ChatPoll|null => {
+    return isRecord(value) && isNumber(value.id) && isString(value.question) && isArrayOf(value.options, isPollOption) ? value as unknown as ChatPoll : null
 }
 
 // Function For Check If Message

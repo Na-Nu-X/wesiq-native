@@ -11,7 +11,7 @@ import { Avatar, EmptyState, ErrorState, IconButton, Screen, Text } from "@/comp
 import { colors, layout, spacing } from "@/theme"
 import { haptics } from "@/lib/haptics"
 import { confirmAction, showAlert } from "@/lib/alert"
-import { ChangedRoomResponse, getChat, getChatRoom, getChatSettings, sendVoiceMessage, toSharedPost, uploadChatAttachments } from "@/lib/api/endpoints/chat"
+import { ChangedRoomResponse, getChat, getChatRoom, getChatSettings, sendVoiceMessage, toChatPoll, toSharedPost, uploadChatAttachments } from "@/lib/api/endpoints/chat"
 import { IS_MOCK_MODE } from "@/lib/api/mocks/install"
 import { useLoggedInUser } from "@/contexts/LoggedInUserContext"
 import { useAuthSheet } from "@/components/features/auth/AuthSheetProvider"
@@ -22,6 +22,8 @@ import MessageActionsSheet from "./MessageActionsSheet"
 import ConversationMenuSheet from "./ConversationMenuSheet"
 import GroupAvatar from "./GroupAvatar"
 import GroupInfoSheet from "./GroupInfoSheet"
+import CreatePollSheet, { NewPoll } from "./CreatePollSheet"
+import PollMessageCard from "./PollMessageCard"
 import SystemMessage, { GroupIntro } from "./SystemMessage"
 import { toReplyPreview } from "./ReplyQuote"
 import ImageViewer from "@/components/pages/chat/ImageViewer"
@@ -29,7 +31,7 @@ import { FullscreenVideoPlayer } from "@/components/pages/chat/FullscreenVideoPl
 
 import type { ApiError } from "@/types/api"
 import type { ChatSocketTarget } from "@/lib/chat"
-import type { Attachment, ChatMessage, ChatReceiver, ChatRoom, ChatRoomMember, ChatSocketEvent, MessageReaction, UserSummary } from "@/types/models"
+import type { Attachment, ChatMessage, ChatPoll, ChatPollOption, ChatReceiver, ChatRoom, ChatRoomMember, ChatSocketEvent, MessageReaction, UserSummary } from "@/types/models"
 import type { UploadableFile } from "@/lib/api/upload"
 
 interface ConversationState {
@@ -83,6 +85,22 @@ const addMembers = (room:ChatRoom, users:UserSummary[]):ChatRoom => {
     return { ...room, members: [...room.members, ...new_members], members_count: room.members_count + new_members.length }
 }
 
+// Function For Apply A Vote Locally (Mock Mode Has No Server To Count It; Same Rules As The Server)
+const toggleVoteLocally = (poll:ChatPoll, option_id:number, user_id:number):ChatPoll => {
+    const had_vote:boolean = poll.options.some((option:ChatPollOption) => option.id === option_id && option.voter_ids.includes(user_id)) // Checks If The User Already Voted For It
+
+    // Gets The Options
+    const options:ChatPollOption[] = poll.options.map((option:ChatPollOption) => {
+        const is_target:boolean = option.id === option_id // Checks If It Is The Tapped Option
+        const keeps_vote:boolean = option.voter_ids.includes(user_id) && !is_target && poll.allow_multiple // A Single-Choice Vote Moves To The Tapped Option
+        const voter_ids:number[] = [...option.voter_ids.filter((voter_id:number) => voter_id !== user_id), ...((is_target && !had_vote) || keeps_vote ? [user_id] : [])] // Gets The Voter IDs
+
+        return { ...option, voter_ids, votes_count: voter_ids.length }
+    })
+
+    return { ...poll, options, total_voters: new Set(options.flatMap((option:ChatPollOption) => option.voter_ids)).size }
+}
+
 export default function Conversation({ username, room_id }:ConversationProps) {
     const { t } = useTranslation() // Initializes The Translations
     const { logged_in_user } = useLoggedInUser() // Gets The Logged In User
@@ -101,6 +119,7 @@ export default function Conversation({ username, room_id }:ConversationProps) {
     const [selected, setSelected] = useState<ChatMessage|null>(null) // Stores The Selected
     const [is_menu_open, setIsMenuOpen] = useState<boolean>(false) // Stores If It Is Menu Open
     const [is_group_info_open, setIsGroupInfoOpen] = useState<boolean>(false) // Stores If It Is Group Info Open
+    const [is_poll_sheet_open, setIsPollSheetOpen] = useState<boolean>(false) // Stores If The Create Poll Sheet Is Open
     const [viewed_images, setViewedImages] = useState<{ urls:string[], index:number }|null>(null) // Stores The Viewed Images
     const [viewed_video, setViewedVideo] = useState<string|null>(null) // Stores The Viewed Video
     const [reply_on, setReplyOn] = useState<ChatMessage|null>(null) // Stores The Reply On (Message Being Replied To)
@@ -208,6 +227,7 @@ export default function Conversation({ username, room_id }:ConversationProps) {
                         post: toSharedPost(event.post), // A Plain Message Has "post": {}
                         voice_message: event.voice_message,
                         article: event.article,
+                        poll: toChatPoll(event.poll), // Only Poll Messages Have One
                         is_read: false,
                         is_edited: false,
                         formatted_time: event.formatted_time ?? "",
@@ -285,6 +305,14 @@ export default function Conversation({ username, room_id }:ConversationProps) {
                     const next:MessageReaction[] = [...message.message_reactions, { emoji, user: { username: reaction_username } }] // Gets The Next
                     return { ...message, message_reactions: next.slice(-MAX_REACTIONS) }
                 })
+
+                // New Votes Of A Poll (Anyone's Vote, Including The Logged In User's)
+                case "poll_updated": {
+                    const poll:ChatPoll|null = toChatPoll(event.poll) // Gets The Poll
+                    if(!poll) return previous
+
+                    return updateMessage(event.chat_id, (message) => ({ ...message, poll }))
+                }
 
                 // The Server Doesn't Say Who Removed It, So Every Reaction With That Emoji Goes (Same As Before)
                 case "remove_reaction": return updateMessage(event.chat_id, (message) => ({ ...message, message_reactions: message.message_reactions.filter((reaction:MessageReaction) => reaction.emoji !== event.emoji) }))
@@ -408,6 +436,45 @@ export default function Conversation({ username, room_id }:ConversationProps) {
         echoInMockMode(is_mine ? { action: "remove_reaction", chat_id: message.id, message: "", emoji } : { action: "add_reaction", chat_id: message.id, message: "", emoji, emoji_sender_username: logged_in_user?.username })
     }
 
+    // Function For Create A Poll (Returns False When It Couldn't Be Sent, The Sheet Then Stays Open)
+    const createPoll = (new_poll:NewPoll):boolean => {
+        if(!socket.send({ action: "create_poll", question: new_poll.question, options: new_poll.options, allow_multiple: new_poll.allow_multiple })) {
+            showAlert(t("Chyba"), t("Spojenie sa neočakávane prerušilo."))
+            return false
+        }
+
+        const chat_id:number = Date.now() // Gets The Mock Chat ID
+
+        echoInMockMode({
+            action: "new",
+            chat_id,
+            message_type: "poll",
+            message: new_poll.question,
+            formatted_time: new Date().toTimeString().slice(0, 5),
+
+            poll: {
+                id: chat_id,
+                question: new_poll.question,
+                allow_multiple: new_poll.allow_multiple,
+                is_closed: false,
+                total_voters: 0,
+                options: new_poll.options.map((text:string, index:number) => ({ id: chat_id + index + 1, text, votes_count: 0, voter_ids: [] }))
+            }
+        })
+
+        return true
+    }
+
+    // Function For Vote In A Poll (Voting Again For The Same Option Takes The Vote Back)
+    const votePoll = (message:ChatMessage, option_id:number):void => {
+        if(!socket.send({ action: "vote_poll", chat_id: message.id, option_id })) {
+            showAlert(t("Chyba"), t("Spojenie sa neočakávane prerušilo."))
+            return
+        }
+
+        if(IS_MOCK_MODE && message.poll && logged_in_user) echoInMockMode({ action: "poll_updated", chat_id: message.id, message: "", poll: toggleVoteLocally(message.poll, option_id, logged_in_user.id) })
+    }
+
     // Function For Delete A Message
     const deleteMessage = async (message:ChatMessage):Promise<void> => {
         const is_confirmed:boolean = await confirmAction({ title: t("Odstrániť správu?"), message: is_group ? t("Správa sa odstráni pre všetkých.") : t("Správa sa odstráni pre oboch."), confirm_label: t("Odstrániť"), is_destructive: true }) // Checks If It Is Confirmed
@@ -527,6 +594,7 @@ export default function Conversation({ username, room_id }:ConversationProps) {
         }
 
         const is_grouped_with_previous:boolean = isSameSender(messages[index + 1], item) // Checks If It Is Grouped With Previous
+        const poll:ChatPoll|null = item.message_type === "poll" ? item.poll ?? null : null // Gets The Poll Of A Poll Message
 
         return (
             <MessageBubble
@@ -546,7 +614,16 @@ export default function Conversation({ username, room_id }:ConversationProps) {
                 is_group = {is_group}
                 is_sender_name_visible = {!is_grouped_with_previous}
                 is_sender_avatar_visible = {!isSameSender(item, messages[index - 1])}
-            />
+            >
+                {!!poll &&
+                    <PollMessageCard
+                        poll = {poll}
+                        current_user_id = {logged_in_user?.id ?? null}
+                        onVote = {(option_id:number) => votePoll(item, option_id)}
+                        is_disabled = {socket.status !== "open" || is_removed}
+                    />
+                }
+            </MessageBubble>
         )
     }
 
@@ -699,6 +776,7 @@ export default function Conversation({ username, room_id }:ConversationProps) {
                         onSend = {send}
                         is_sending = {is_sending}
                         is_disabled = {socket.status !== "open"}
+                        onOpenPoll = {is_group ? () => setIsPollSheetOpen(true) : undefined}
                     />
                 ) : undefined}
             >
@@ -764,6 +842,14 @@ export default function Conversation({ username, room_id }:ConversationProps) {
                     onReceiverChange = {(next:ChatReceiver) => setState((previous) => previous ? { ...previous, receiver: next } : previous)}
                     background_image = {background}
                     onBackgroundChanged = {() => loadBackground(receiver.id)}
+                />
+            )}
+
+            {is_group && !is_removed && (
+                <CreatePollSheet
+                    visible = {is_poll_sheet_open}
+                    onClose = {() => setIsPollSheetOpen(false)}
+                    onCreate = {createPoll}
                 />
             )}
 
