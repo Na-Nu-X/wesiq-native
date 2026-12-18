@@ -1,9 +1,11 @@
-import { Pressable, PressableStateCallbackType, StyleProp, StyleSheet, View, ViewStyle } from "react-native"
+import { Pressable, StyleSheet, View } from "react-native"
 import { colors, DISABLED_OPACITY, layout, radii } from "@/theme"
 import { haptics } from "@/lib/haptics"
-import Icon, { IconName } from "./Icon"
+import Icon from "./Icon"
 import Text from "./Text"
 
+import type { PressableStateCallbackType, StyleProp, ViewStyle } from "react-native"
+import type { IconName } from "./Icon"
 import type { ColorToken } from "@/theme"
 
 export type IconButtonVariant = "plain"|"soft"|"solid"|"danger"

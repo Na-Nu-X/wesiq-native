@@ -1,8 +1,11 @@
-import { Pressable, StyleProp, StyleSheet, View, ViewStyle } from "react-native"
+import { Pressable, StyleSheet, View } from "react-native"
 import { colors, layout, radii, spacing } from "@/theme"
 import { haptics } from "@/lib/haptics"
 import Text from "./Text"
-import Icon, { IconName } from "./Icon"
+import Icon from "./Icon"
+
+import type { StyleProp, ViewStyle } from "react-native"
+import type { IconName } from "./Icon"
 
 export interface SegmentOption<T extends string> {
     value:T,

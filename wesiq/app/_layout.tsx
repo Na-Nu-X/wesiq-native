@@ -1,4 +1,4 @@
-import { ErrorBoundaryProps, SplashScreen, Stack } from "expo-router"
+import { SplashScreen, Stack } from "expo-router"
 import * as NativeSplashScreen from "expo-splash-screen"
 import { useTranslation } from "react-i18next"
 import { EmptyState } from "@/components/ui"
@@ -6,9 +6,8 @@ import { StatusBar } from "expo-status-bar"
 import "react-native-reanimated"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
 import "@/lib/i18n"
-import { installMockApi } from "@/lib/api/mocks/install"
 import { installInteractionManagerShim } from "@/lib/interactionManager"
-import { DarkTheme, Theme, ThemeProvider } from "@react-navigation/native"
+import { DarkTheme, ThemeProvider } from "@react-navigation/native"
 import { useFonts } from "expo-font"
 import { Bungee_400Regular } from "@expo-google-fonts/bungee"
 import { Orbitron_400Regular } from "@expo-google-fonts/orbitron"
@@ -23,16 +22,17 @@ import useNotificationSocket from "@/hooks/useNotificationSocket"
 import { syncPurchasesUser } from "@/lib/purchases"
 import * as ScreenOrientation from "expo-screen-orientation"
 
-installMockApi() // Enables Mock Data In Development When EXPO_PUBLIC_USE_MOCKS=1
+import type { ErrorBoundaryProps } from "expo-router"
+import type { Theme } from "@react-navigation/native"
+
 installInteractionManagerShim() // Lets The Draggable Lists Reset After A Drop (React Native 0.88 Removed InteractionManager)
 
 SplashScreen.preventAutoHideAsync()
 NativeSplashScreen.setOptions({ duration: 250, fade: true }) // Cross-Fades The Native Splash Into The First Screen (No Hard Cut)
 
-// The App Is Portrait; Only A Fullscreen Landscape Video Unlocks Landscape (app.json Allows Rotation For That)
 if(Platform.OS === "ios" || Platform.OS === "android") ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {})
 
-// Navigation Theme (Dark Only) So Native Containers, Headers And Transitions Never Flash White
+// Defines The Navigation Theme
 const NAVIGATION_THEME:Theme = {
     ...DarkTheme,
 
@@ -46,13 +46,12 @@ const NAVIGATION_THEME:Theme = {
         notification: colors.danger,
     },
 
-    // Poppins For Native Headers And Other Navigation Text
     fonts: {
         regular: { fontFamily: bodyFont("400"), fontWeight: "normal" },
         medium: { fontFamily: bodyFont("500"), fontWeight: "normal" },
         bold: { fontFamily: bodyFont("600"), fontWeight: "normal" },
         heavy: { fontFamily: bodyFont("700"), fontWeight: "normal" },
-    },
+    }
 }
 
 // Function For Render The App Content
@@ -69,7 +68,7 @@ function AppContent() {
         else if(Platform.OS === "android") syncPurchasesUser(process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY ?? "", user_id) // Android (Public "goog_" Key)
     }, [user_id])
 
-    // Loads The UI Font (Poppins, One File Per Weight) And The Brand Fonts
+    // Loads The Font
     const [are_fonts_loaded, fonts_error] = useFonts({
         Poppins_400Regular,
         Poppins_500Medium,
@@ -77,7 +76,7 @@ function AppContent() {
         Poppins_700Bold,
         Poppins_800ExtraBold,
         Bungee_400Regular,
-        Orbitron_400Regular,
+        Orbitron_400Regular
     })
 
     const is_ready:boolean = !is_loading && (are_fonts_loaded || fonts_error !== null) // Stores The Information If The App Is Ready
@@ -94,10 +93,11 @@ function AppContent() {
             <ThemeProvider value = {NAVIGATION_THEME}>
                 <BottomSheetModalProvider>
                 <AuthSheetProvider>
+
                 <Stack
                     screenOptions = {{
                         headerShown: false,
-                        contentStyle: { backgroundColor: colors.background },
+                        contentStyle: { backgroundColor: colors.background }
                     }}
                 >
                     <Stack.Screen name = "(tabs)" />
@@ -107,20 +107,20 @@ function AppContent() {
                     <Stack.Screen name = "users" />
                     <Stack.Screen name = "subscribe" />
                 </Stack>
+
                 </AuthSheetProvider>
                 </BottomSheetModalProvider>
-
                 <StatusBar style = "light" />
             </ThemeProvider>
         </GestureHandlerRootView>
     )
 }
 
-// Function For Render The Crash Screen (Expo Router Shows It Instead Of A Screen That Threw While Rendering)
+// Function For Render The Crash Screen
 export function ErrorBoundary({ error, retry }:ErrorBoundaryProps) {
     const { t } = useTranslation() // Initializes The Translations
 
-    // Initializes The Hide Of The Splash Screen (A Crash Before The App Was Ready Would Otherwise Keep It Up)
+    // Initializes The Hide Of The Splash Screen
     useEffect(() => {
         SplashScreen.hideAsync()
     }, [])

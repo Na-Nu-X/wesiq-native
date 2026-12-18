@@ -1,5 +1,3 @@
-// Post Caption With Highlighted #Hashtags, Tappable @Mentions And A "More" Toggle
-
 import { useState } from "react"
 import { router } from "expo-router"
 import { useTranslation } from "react-i18next"
@@ -14,18 +12,24 @@ interface CaptionProps {
     is_expanded_initially?:boolean
 }
 
-export default function Caption({ username, text, is_expanded_initially = false }:CaptionProps) {
+export default function Caption({ 
+    username, 
+    text, 
+    is_expanded_initially = false 
+}:CaptionProps) {
     const { t } = useTranslation() // Initializes The Translations
-    const [is_expanded, setIsExpanded] = useState<boolean>(is_expanded_initially) // Stores The Information If The Whole Caption Is Shown
-    const [is_truncated, setIsTruncated] = useState<boolean>(false) // Stores The Information If The Text Is Longer Than The Collapsed Lines
 
-    const parts:string[] = text.split(TOKEN_PATTERN).filter((part:string) => part.length > 0) // Splits The Text Into Plain Text And Tokens
+    const [is_expanded, setIsExpanded] = useState<boolean>(is_expanded_initially) // Stores The Information If The Whole Caption Is Expanded
+    const [is_truncated, setIsTruncated] = useState<boolean>(false) // Stores The Information If The Text Is Truncated (Longer Than The Collapsed Lines)
+
+    const parts:string[] = text.split(TOKEN_PATTERN).filter((one_part:string) => one_part.length > 0) // Splits The Text Into Plain Text And Tokens
 
     return (
         <>
             <Text
                 variant = "callout"
                 numberOfLines = {is_expanded ? undefined : COLLAPSED_LINES}
+
                 onTextLayout = {(event) => {
                     if(!is_expanded && event.nativeEvent.lines.length >= COLLAPSED_LINES) setIsTruncated(true)
                 }}
@@ -33,9 +37,10 @@ export default function Caption({ username, text, is_expanded_initially = false 
                 <Text variant = "body_strong" onPress = {() => router.push({ pathname: "/profile/[username]", params: { username } })}>{username}</Text>
                 {"  "}
 
-                {parts.map((part:string, index:number) => {
-                    if(part.startsWith("@")) {
-                        const mentioned:string = part.slice(1).replace(/\.$/, "") // Gets The Username (Without A Trailing Dot)
+                {parts.map((one_part:string, index:number) => {
+                    if(one_part.startsWith("@")) {
+                        const mentioned:string = one_part.slice(1).replace(/\.$/, "") // Gets The Mentioned Username
+
                         return (
                             <Text
                                 key = {index}
@@ -43,23 +48,24 @@ export default function Caption({ username, text, is_expanded_initially = false 
                                 color = "primary_text"
                                 onPress = {() => router.push({ pathname: "/profile/[username]", params: { username: mentioned } })}
                             >
-                                {part}
+                                {one_part}
                             </Text>
                         )
                     }
 
-                    if(part.startsWith("#")) {
+                    if(one_part.startsWith("#")) {
                         return (
                             <Text
                                 key = {index}
                                 variant = "callout"
                                 color = "primary_text"
                             >
-                                {part}
+                                {one_part}
                             </Text>
                         )
                     }
-                    return part
+
+                    return one_part
                 })}
             </Text>
 

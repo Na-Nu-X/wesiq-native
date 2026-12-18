@@ -1,5 +1,3 @@
-// Asks For Notification Permission In Context (Above The Conversations) Instead Of At App Launch
-
 import { useEffect, useState } from "react"
 import { StyleSheet, View } from "react-native"
 import { useTranslation } from "react-i18next"
@@ -11,9 +9,10 @@ import { are_notifications_supported, getNotificationPermission, requestNotifica
 
 export default function NotificationPrompt() {
     const { t } = useTranslation() // Initializes The Translations
-    const [is_visible, setIsVisible] = useState<boolean>(false) // Stores The Information If The Prompt Is Shown
 
-    // Initializes The Check (Shown Only While The Permission Can Still Be Asked And The Prompt Wasn't Dismissed)
+    const [is_visible, setIsVisible] = useState<boolean>(false) // Stores The Information If The Prompt Is Visible
+
+    // Initializes The Check Of The Notifications Prompt
     useEffect(() => {
         if(!are_notifications_supported) return
         let is_active:boolean = true // Checks If It Is Active
@@ -25,17 +24,17 @@ export default function NotificationPrompt() {
         return () => { is_active = false }
     }, [])
 
-    // Function For Hide The Prompt For Good
+    // Function For Dismiss The Notifications Prompt
     const dismiss = ():void => {
-        setIsVisible(false) // Sets The Visible State
-        setStoredString("notifications_prompt_dismissed", "1") // Sets The Stored String
+        setIsVisible(false) // Sets The Information That The Prompt Isn't Visible
+        setStoredString("notifications_prompt_dismissed", "1") // Stores The Notifications Prompt Dismissed To The Storage
     }
 
     // Function For Ask For The Permission
     const enable = async ():Promise<void> => {
-        const is_granted:boolean = await requestNotificationPermission("messages") // Checks If It Is Granted
+        const is_granted:boolean = await requestNotificationPermission("messages") // Checks If The Permission Is Granted
         if(is_granted) haptics.success()
-        dismiss() // The System Dialog Can't Be Shown Twice, So The Prompt Goes Away Either Way
+        dismiss() // Dismiss The Notifications Prompt
     }
 
     if(!is_visible) return null
@@ -43,11 +42,13 @@ export default function NotificationPrompt() {
     return (
         <Card style = {styles.card}>
             <View style = {styles.row}>
-                <View style = {styles.icon}><Icon
-                    name = "bell"
-                    size = {18}
-                    color = "primary"
-                /></View>
+                <View style = {styles.icon}>
+                    <Icon
+                        name = "bell"
+                        size = {18}
+                        color = "primary"
+                    />
+                </View>
 
                 <View style = {styles.text}>
                     <Text variant = "body_strong">{t("Nezmeškajte žiadnu správu")}</Text>

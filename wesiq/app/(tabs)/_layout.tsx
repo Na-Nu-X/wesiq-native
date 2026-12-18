@@ -1,5 +1,3 @@
-// Main Tab Bar (Always Visible): Home, Chat, Activity, Blog, Profile
-
 import { Platform, StyleSheet } from "react-native"
 import { Tabs } from "expo-router"
 import { useTranslation } from "react-i18next"
@@ -64,24 +62,25 @@ export default function TabsLayout() {
                                 event.preventDefault() // Opens The Login Instead
                                 auth_sheet.open("login_form")
                             }
-                        },
+                        }
                     }}
 
                     options = {{
                         title: t("Profil"),
 
-                        tabBarIcon: ({ focused }:{ focused:boolean }) => logged_in_user
-                            ? <Avatar
+                        tabBarIcon: ({ focused }:{ focused:boolean }) => logged_in_user ? 
+                            <Avatar
                                 user = {logged_in_user}
                                 size = {focused ? 26 : 24}
                                 is_ring_hidden = {!focused}
-                            />
-                            : <Icon
+                            /> : 
+                            
+                            <Icon
                                 name = "user"
                                 size = {20}
                                 color = {focused ? "primary" : "text_muted"}
                                 is_solid = {focused}
-                            />,
+                            />
                     }}
                 />
             </Tabs>

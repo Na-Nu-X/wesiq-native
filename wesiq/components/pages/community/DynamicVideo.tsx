@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef, RefObject, useMemo } from "react"
-import { View, Image, StyleSheet, Pressable, Modal, AppState, AppStateStatus, NativeEventSubscription, Platform, useWindowDimensions } from "react-native"
+import { useState, useEffect, useRef, useMemo } from "react"
+import { View, Image, StyleSheet, Pressable, Modal, AppState, Platform, useWindowDimensions } from "react-native"
 import { PlainText as Text } from "@/components/ui/Text"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { API_URL, DOMAIN } from "@/constants/general"
@@ -15,12 +15,17 @@ import { CustomVideoControls } from "../activity/CustomVideoControls"
 import { getAccessToken } from "@/lib/api/session"
 import { VideoScrubberPreview } from "./VideoScrubberPreview"
 import { useTranslation } from "react-i18next"
-import { SourceLoadEventPayload, useVideoPlayer, VideoPlayer, VideoView } from "expo-video"
+import { useVideoPlayer, VideoView } from "expo-video"
 import { useEventListener } from "expo"
 import { needs_hls_library, useHlsSource } from "@/lib/hls"
+import { apiPost } from "@/lib/api/client"
 
+import type { RefObject } from "react"
+import type { AppStateStatus, NativeEventSubscription } from "react-native"
+import type { SourceLoadEventPayload, VideoPlayer } from "expo-video"
 import type { LoggedInUser } from "@/types/models"
-import type { BasicResponse , Post, Media } from "@/components/pages/community/Feed"
+import type { Post, Media } from "@/components/pages/community/Feed"
+import type { ApiEnvelope, ApiResult } from "@/types/api"
 import type { vtt } from "../activity/CustomVideoControls"
 
 interface DynamicVideoProps {
@@ -468,50 +473,12 @@ export const DynamicVideo = ({
         }
     }
     
-    // Function For Record The Video Watch Time
+    // Function For Record The Video Watch Time (Only For Logged In Users, Failures Are Silent Because It's Background Analytics)
     const recordVideoWatchTime = async (post_media_id:number, watch_time:number):Promise<void> => {
-        try {
-            if(!logged_in_user) {
-                console.warn(t("Celkový čas pozerania nie je možné zaznamenať bez prihlásenia.")) // Shows The Alert
-                return
-            }
+        if(!logged_in_user) return
 
-            const user_token:string|null = await getAccessToken() // Gets The User Token
-    
-            // Sends The POST Request To The Server
-            const updated_video_watch_time_response:Response = await fetch(`${API_URL}/update-video-watch-time/`, {
-                method: "POST",
-
-                headers: {
-                    "Content-Type": "application/json",
-                    "Accept": "application/json",
-                    "Authorization": `Bearer ${user_token}`
-                },
-
-                body: JSON.stringify({
-                    post_media_id: post_media_id,
-                    watch_time: watch_time
-                })
-            })
-
-            // If The Response Isn't Success
-            if(!updated_video_watch_time_response.ok) {
-                console.warn(t("Pri zaznamenávaní času pozerania videa došlo k chybe.")) // Shows The Alert
-                return
-            }
-
-            const updated_video_watch_time_data:BasicResponse = await updated_video_watch_time_response.json() // Gets The Updated Video Watch Time Data
-
-            // If The Response Isn't Success
-            if(!updated_video_watch_time_data.success) {
-                console.warn(updated_video_watch_time_data.message) // Shows The Alert
-                return
-            }
-        } 
-        
-        catch {
-            console.warn(t("Pri zaznamenávaní času pozerania videa došlo k chybe.")) // Shows The Alert
-        }
+        const updated_video_watch_time_response:ApiResult<ApiEnvelope> = await apiPost("update-video-watch-time/", { post_media_id, watch_time }) // Sends The Request To The Update Video Watch Time API
+        if(!updated_video_watch_time_response.ok && __DEV__) console.warn(t("Pri zaznamenávaní času pozerania videa došlo k chybe."), updated_video_watch_time_response.error.message) // Shows The Warning In Development
     }
 
     // Initializes Record Of Video Watch Time

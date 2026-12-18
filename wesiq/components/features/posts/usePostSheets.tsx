@@ -1,5 +1,3 @@
-// The Sheets Every Post List Needs (Comments, Options, Share, Likes) Wired To The List's Update Functions
-
 import { useCallback, useMemo, useState } from "react"
 import CommentsSheet from "./CommentsSheet"
 import { addComment, deletePostComment, getPostComments, reportPostComment, togglePostCommentLike } from "@/lib/api/endpoints/posts"
@@ -11,6 +9,7 @@ import type { Post, PostAuthor, UserListItem } from "@/types/models"
 import type { UsersWhoLikedPostInfo } from "./UsersWhoLikedPostSheet"
 import type { SharedPostInfo } from "./SharePostSheet"
 import type { CommentsSource } from "./CommentsSheet"
+import type { JSX } from "react"
 
 interface PostSheetsOptions {
     updatePost:(post:Post) => void,
@@ -28,32 +27,37 @@ const getPostCommentsSource = (post:Post):CommentsSource => ({
     add: (comment:string, parent_id:number|null) => addComment(post.id, comment, parent_id),
     like: togglePostCommentLike,
     report: reportPostComment,
-    remove: deletePostComment,
+    remove: deletePostComment
 })
 
-// Function For The Post Sheets Hook
-export function usePostSheets({ updatePost, removePost, updateAuthor, onRequireLogin }:PostSheetsOptions) {
+export function usePostSheets({ 
+    updatePost, 
+    removePost, 
+    updateAuthor, 
+    onRequireLogin 
+}:PostSheetsOptions) {
     const [comments_post, setCommentsPost] = useState<Post|null>(null) // Stores The Comments Post
     const [menu_post, setMenuPost] = useState<Post|null>(null) // Stores The Menu Post
     const [share_post, setSharePost] = useState<SharedPostInfo|null>(null) // Stores The Share Post
     const [users_who_liked_post, setUsersWhoLikedPost] = useState<UsersWhoLikedPostInfo|null>(null) // Stores The Users Who Liked Post
 
-    // Function For Update A Post Everywhere (List And Open Sheets)
+    // Function For Handle The Post Change
     const handlePostChange = useCallback((post:Post):void => {
-        updatePost(post)
-        setMenuPost((current) => current?.id === post.id ? post : current) // Sets The Menu Post
-        setCommentsPost((current) => current?.id === post.id ? post : current) // Sets The Comments Post
+        updatePost(post) // Updates The Post
+        setMenuPost((current_post:Post|null) => current_post?.id === post.id ? post : current_post) // Sets The Menu Post
+        setCommentsPost((current_post:Post|null) => current_post?.id === post.id ? post : current_post) // Sets The Comments Post
     }, [updatePost])
 
-    const comments_source:CommentsSource|null = useMemo(() => comments_post ? getPostCommentsSource(comments_post) : null, [comments_post]) // Stable Between Renders
+    const comments_source:CommentsSource|null = useMemo(() => comments_post ? getPostCommentsSource(comments_post) : null, [comments_post]) // Gets The Comments Source
 
     // Gets The Sheets
-    const sheets = (
+    const sheets:JSX.Element = (
         <>
             <CommentsSheet
                 source = {comments_source}
                 onClose = {() => setCommentsPost(null)}
                 onRequireLogin = {onRequireLogin}
+
                 onCommentsCountChange = {(delta:number) => {
                     if(comments_post) handlePostChange({ ...comments_post, comments_amount: Math.max(0, comments_post.comments_amount + delta) })
                 }}

@@ -1,9 +1,11 @@
 import { BIG_BORDER_RADIUS } from "@/constants/borders"
 import { SECONDARY_COLOR, transparentize } from "@/constants/colors"
-import { useVideoPlayer, VideoPlayer, VideoView } from "expo-video"
+import { useVideoPlayer, VideoView } from "expo-video"
 import { Pressable, View } from "react-native"
 import { PlainText as Text } from "@/components/ui/Text"
 import { useTranslation } from "react-i18next"
+
+import type { VideoPlayer } from "expo-video"
 
 interface FullscreenVideoPlayerProps {
     url:string, 

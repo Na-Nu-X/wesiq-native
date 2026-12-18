@@ -1,7 +1,5 @@
-// Heart Rate Pill (Connect Apple Health, Health Connect Or A Bluetooth Strap; The Test Source Only In Development)
-
 import { useEffect, useState } from "react"
-import { Platform, Pressable, PressableStateCallbackType, StyleSheet, View } from "react-native"
+import { Platform, Pressable, StyleSheet, View } from "react-native"
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from "react-native-reanimated"
 import { useTranslation } from "react-i18next"
 import { Icon, Sheet, Text } from "@/components/ui"
@@ -11,49 +9,60 @@ import { showAlert } from "@/lib/alert"
 import { HeartRateManager } from "@/classes/HeartRate"
 import { MenuRow } from "@/components/features/posts/PostMenuSheet"
 
+import type { PressableStateCallbackType } from "react-native"
 import type { HeartRateConnectError, HeartRateConnectResult, HeartRateSourceType } from "@/classes/HeartRate"
 import type { IconName } from "@/components/ui"
+import type { AnimatedStyleHandle } from "react-native-reanimated/lib/typescript/hook/commonTypes"
 
 // Defines The Source Icons
 const SOURCE_ICONS:Record<HeartRateSourceType, IconName> = {
     APPLE_HEALTH: "apple-whole",
     HEALTH_CONNECT: "heart-pulse",
     BLE: "bluetooth-b",
-    TEST: "flask",
+    TEST: "flask"
 }
 
 export default function HeartRateChip() {
     const { t } = useTranslation() // Initializes The Translations
+
     const [manager] = useState<HeartRateManager>(() => new HeartRateManager()) // Stores The Manager
-    const [bpm, setBpm] = useState<number|null>(null) // Stores The Bpm
+    const [bpm, setBpm] = useState<number|null>(null) // Stores The BPM
     const [source, setSource] = useState<HeartRateSourceType|null>(null) // Stores The Source
-    const [is_connecting, setIsConnecting] = useState<boolean>(false) // Stores If It Is Connecting
-    const [is_sheet_open, setIsSheetOpen] = useState<boolean>(false) // Stores If It Is Sheet Open
+    const [is_connecting, setIsConnecting] = useState<boolean>(false) // Stores The Information If It Is Connecting
+    const [is_sheet_open, setIsSheetOpen] = useState<boolean>(false) // Stores The Information If The Sheet Is Open
     const scale = useSharedValue<number>(1) // Stores The Scale
 
     // Initializes The Disconnect On Unmount
-    useEffect(() => () => manager.stopMonitoring(), [manager])
+    useEffect(() => {
+        manager.stopMonitoring() // Stops Monitoring
+    }, [manager])
 
     // Initializes The Heartbeat Animation
     useEffect(() => {
         if(!bpm) {
-            cancelAnimation(scale)
-            scale.set(1)
+            cancelAnimation(scale) // Cancels The Animation
+            scale.set(1) // Sets The Scale To 1
             return
         }
 
         const beat_ms:number = 60000 / bpm // Gets The Beat Length
-        scale.set(withRepeat(withSequence(withTiming(1.25, { duration: beat_ms * 0.3 }), withTiming(1, { duration: beat_ms * 0.7 })), -1))
+
+        scale.set(withRepeat(withSequence(withTiming(1.25, { duration: beat_ms * 0.3 }), withTiming(1, { duration: beat_ms * 0.7 })), -1)) // Animates The Scale
     }, [bpm, scale])
 
-    const heart_style = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] })) // Gets The Heart Style
+    // Animates The Heart
+    const heart_style:AnimatedStyleHandle<{
+        transform:{
+            scale:number
+        }[]
+    }> = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] })) // Gets The Heart Style
 
     // Gets The Source Labels
     const source_labels:Record<HeartRateSourceType, string> = {
         APPLE_HEALTH: "Apple Health",
         HEALTH_CONNECT: "Health Connect",
         BLE: t("Bluetooth snímač"),
-        TEST: t("Testovacie dáta"),
+        TEST: t("Testovacie dáta")
     }
 
     // Gets The Sources
@@ -61,7 +70,7 @@ export default function HeartRateChip() {
         ...(Platform.OS === "ios" ? ["APPLE_HEALTH" as const] : []),
         ...(Platform.OS === "android" ? ["HEALTH_CONNECT" as const] : []),
         ...(Platform.OS !== "web" ? ["BLE" as const] : []),
-        ...(__DEV__ ? ["TEST" as const] : []),
+        ...(__DEV__ ? ["TEST" as const] : [])
     ]
 
     // Function For Get The Message Of A Failed Connection
@@ -76,28 +85,28 @@ export default function HeartRateChip() {
 
     // Function For Reset After The Sensor Disconnected By Itself
     const handleConnectionLost = ():void => {
-        manager.stopMonitoring()
+        manager.stopMonitoring() // Stops Monitoring
         setSource(null) // Sets The Source
         setBpm(null) // Sets The Bpm
         haptics.error()
         showAlert(t("Snímač tepu sa odpojil"))
     }
 
-    // Function For Connect A Source
+    // Function For Connect
     const connect = async (next_source:HeartRateSourceType):Promise<void> => {
-        setIsSheetOpen(false) // Sets The Sheet Open State
-        setIsConnecting(true) // Sets The Connecting State
+        setIsSheetOpen(false) // Sets The Information That The Sheet Isn't Open
+        setIsConnecting(true) // Sets The Information That It Is Connecting
         setSource(null) // Sets The Source
-        setBpm(null) // Sets The Bpm
+        setBpm(null) // Sets The BPM
 
         const result:HeartRateConnectResult = await manager.startMonitoring(next_source, setBpm, handleConnectionLost) // Connects
-        if(!result.ok && result.error === "cancelled") return // Another Source Was Picked Or The Connection Was Stopped
+        if(!result.ok && result.error === "cancelled") return
 
-        setIsConnecting(false) // Sets The Connecting State
+        setIsConnecting(false) // Sets The Information That It Isn't Connecting
 
         if(!result.ok) {
             haptics.error()
-            showAlert(t("Pripojenie zlyhalo"), getErrorMessage(result.error, next_source))
+            showAlert(t("Pripojenie zlyhalo"), getErrorMessage(result.error, next_source)) // Shows The Alert
             return
         }
 
@@ -105,13 +114,13 @@ export default function HeartRateChip() {
         setSource(next_source) // Sets The Source
     }
 
-    // Function For Disconnect (Also Stops A Running Search)
+    // Function For Disconnect
     const disconnect = ():void => {
-        manager.stopMonitoring()
+        manager.stopMonitoring() // Stops Monitoring
         setIsConnecting(false) // Sets The Connecting State
         setSource(null) // Sets The Source
-        setBpm(null) // Sets The Bpm
-        setIsSheetOpen(false) // Sets The Sheet Open State
+        setBpm(null) // Sets The BPM
+        setIsSheetOpen(false) // Sets The Information That The Sheet Isn't Open
     }
 
     const label:string = is_connecting ? t("Pripájam...") : source ? (bpm ? `${bpm}` : "--") : t("Tep") // Gets The Label
@@ -140,6 +149,7 @@ export default function HeartRateChip() {
                 >
                     {label}
                 </Text>
+
                 {source && bpm ? <Text variant = "caption" color = "text_muted">bpm</Text> : null}
             </Pressable>
 

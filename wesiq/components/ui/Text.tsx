@@ -1,6 +1,7 @@
-import { Text as NativeText, TextProps as NativeTextProps, StyleSheet, TextStyle } from "react-native"
+import { Text as NativeText, StyleSheet } from "react-native"
 import { colors, typography, withBodyFont } from "@/theme"
 
+import type { TextProps as NativeTextProps, TextStyle } from "react-native"
 import type { ColorToken, TypographyVariant } from "@/theme"
 
 export interface TextProps extends NativeTextProps {

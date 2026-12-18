@@ -1,14 +1,16 @@
 // Small Building Blocks For States: Divider, Empty State, Error State, Skeleton
 
 import { useEffect } from "react"
-import { DimensionValue, StyleProp, StyleSheet, View, ViewStyle } from "react-native"
+import { StyleSheet, View } from "react-native"
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming, Easing, cancelAnimation } from "react-native-reanimated"
 import { useTranslation } from "react-i18next"
 import { colors, layout, radii, spacing } from "@/theme"
 import Text from "./Text"
-import Icon, { IconName } from "./Icon"
+import Icon from "./Icon"
 import Button from "./Button"
 
+import type { DimensionValue, StyleProp, ViewStyle } from "react-native"
+import type { IconName } from "./Icon"
 import type { ApiError } from "@/types/api"
 
 // ---------- Divider ----------

@@ -15,10 +15,10 @@ const FULL_NAME_KEYS:Record<Day, string> = {
     6: "Sobota",
 }
 
-// Function For Get The Full Day Name (E.g. "Monday")
+// Function For Get The Full Day Name (For Example "Monday")
 export const getDayName = (day:Day):string => i18n.t(FULL_NAME_KEYS[day])
 
-// Function For Get The Short Day Name In The App Language (E.g. "Mon", "Po"), Falls Back To The First Letters
+// Function For Get The Short Day Name In The App Language (For Example "Mon", "Po"), Falls Back To The First Letters
 export const getShortDayName = (day:Day):string => {
     const locale:string = i18n.language.replace("_", "-") // Gets The BCP 47 Locale (pt_BR → pt-BR)
     const date:Date = new Date(2024, 0, 1 + ((day + 6) % 7)) // 1 January 2024 Was A Monday

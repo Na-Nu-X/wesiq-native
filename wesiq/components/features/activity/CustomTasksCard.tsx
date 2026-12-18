@@ -1,7 +1,5 @@
-// My Tasks: Personal Checklist (Add, Check Off, Drag To Reorder, Delete)
-
 import { useState } from "react"
-import { Pressable, PressableStateCallbackType, StyleSheet, View } from "react-native"
+import { Pressable, StyleSheet, View } from "react-native"
 import { useTranslation } from "react-i18next"
 import { Button, Card, EmptyState, ErrorState, Icon, IconButton, Sheet, Skeleton, Text, TextField } from "@/components/ui"
 import { colors, radii, spacing } from "@/theme"
@@ -12,7 +10,9 @@ import { addCustomTask, deleteCompletedCustomTasks, deleteCustomTask, getCustomT
 import { MenuRow } from "@/components/features/posts/PostMenuSheet"
 import TaskList from "./TaskList"
 
+import type { PressableStateCallbackType } from "react-native"
 import type { CustomTask } from "@/types/models"
+import type { ApiEnvelope, ApiResult } from "@/types/api"
 
 const MAX_TITLE_LENGTH:number = 100 // Defines The Max Title Length
 
@@ -22,97 +22,100 @@ interface CustomTasksCardProps {
 
 export default function CustomTasksCard({ onTaskAdded }:CustomTasksCardProps) {
     const { t } = useTranslation() // Initializes The Translations
+
     const { state, refetch, setData } = useApiQuery("custom_tasks", (signal:AbortSignal) => getCustomTasks(signal)) // Gets The State, Refetch And Set Data
     const [new_title, setNewTitle] = useState<string>("") // Stores The New Title
-    const [is_adding, setIsAdding] = useState<boolean>(false) // Stores If It Is Adding
+    const [is_adding, setIsAdding] = useState<boolean>(false) // Stores The Information If The Task Is Adding
     const [menu_task, setMenuTask] = useState<CustomTask|null>(null) // Stores The Menu Task
 
     const tasks:CustomTask[] = state.data?.custom_tasks ?? [] // Gets The Tasks
     const completed_ids:number[] = tasks.filter((task:CustomTask) => task.is_completed).map((task:CustomTask) => task.id) // Gets The Completed IDs
-
-    // Function For Set The Tasks
-    const setTasks = (updater:(previous:CustomTask[]) => CustomTask[]):void => setData((previous) => previous ? { ...previous, custom_tasks: updater(previous.custom_tasks) } : previous)
+   
+    const setTasks = (updater:(previous:CustomTask[]) => CustomTask[]):void => setData((previous) => previous ? { ...previous, custom_tasks: updater(previous.custom_tasks) } : previous) // Function For Set The Tasks
 
     // Function For Add A Task
     const add = async ():Promise<void> => {
         const title:string = new_title.trim() // Gets The Title
+
         if(!title) return
 
-        setIsAdding(true) // Sets The Adding State
-        const response = await addCustomTask(title) // Sends The Request
-        setIsAdding(false) // Sets The Adding State
+        setIsAdding(true) // Sets The Information That The Task Is Adding
+        const added_custom_task_response:ApiResult<ApiEnvelope & {custom_task:CustomTask}> = await addCustomTask(title) // Sends The Request To The Add Custom Task API
+        setIsAdding(false) // Sets The Information That The Task Isn't Adding
 
-        if(!response.ok) {
-            showAlert(t("Chyba"), response.error.message)
+        if(!added_custom_task_response.ok) {
+            showAlert(t("Chyba"), added_custom_task_response.error.message) // Shows The Alert
             return
         }
 
         haptics.light()
         setNewTitle("") // Sets The New Title
-        setTasks((previous:CustomTask[]) => [response.data.custom_task, ...previous]) // Sets The Tasks
+        setTasks((previous:CustomTask[]) => [added_custom_task_response.data.custom_task, ...previous]) // Sets The Tasks
         onTaskAdded()
     }
 
-    // Function For Check / Uncheck (Optimistic)
+    // Function For Toggle Task Completion
     const toggle = async (task:CustomTask):Promise<void> => {
         haptics.selection()
         setTasks((previous:CustomTask[]) => previous.map((one_task:CustomTask) => one_task.id === task.id ? { ...one_task, is_completed: !task.is_completed } : one_task)) // Sets The Tasks
 
-        const response = await toggleCustomTask(task.id) // Sends The Request
+        const toggle_complete_custom_task_response:ApiResult<ApiEnvelope> = await toggleCustomTask(task.id) // Sends The Request To The Toggle Complete Custom Task API 
 
-        if(!response.ok) {
+        if(!toggle_complete_custom_task_response.ok) {
             setTasks((previous:CustomTask[]) => previous.map((one_task:CustomTask) => one_task.id === task.id ? { ...one_task, is_completed: task.is_completed } : one_task)) // Sets The Tasks
-            showAlert(t("Chyba"), response.error.message)
+            showAlert(t("Chyba"), toggle_complete_custom_task_response.error.message) // Shows The Alert
         }
     }
 
-    // Function For Save A New Order (Optimistic)
+    // Function For Save The Tasks Order
     const saveOrder = async (ordered:CustomTask[]):Promise<void> => {
-        const previous_tasks:CustomTask[] = tasks // Stores The Order For Rollback
+        const previous_tasks:CustomTask[] = tasks // Stores The Previous Tasks For Rollback
         setTasks(() => ordered.map((task:CustomTask, index:number) => ({ ...task, order: index }))) // Sets The Tasks
 
-        const response = await reorderCustomTasks(ordered.map((task:CustomTask) => task.id)) // Sends The Request
+        const changed_custom_tasks_order_response:ApiResult<ApiEnvelope> = await reorderCustomTasks(ordered.map((task:CustomTask) => task.id)) // Sends The Request To The Change Custom Tasks Order API
 
-        if(!response.ok) {
+        if(!changed_custom_tasks_order_response.ok) {
             setTasks(() => previous_tasks) // Sets The Tasks
-            showAlert(t("Chyba"), response.error.message)
+            showAlert(t("Chyba"), changed_custom_tasks_order_response.error.message) // Shows The Alert
         }
     }
 
     // Function For Move A Task One Place Up Or Down
     const move = (task:CustomTask, direction:-1|1):void => {
-        const index:number = tasks.findIndex((one_task:CustomTask) => one_task.id === task.id) // Gets The Index
-        const target:number = index + direction // Gets The Target
-        if(index < 0 || target < 0 || target >= tasks.length) return
+        const task_index:number = tasks.findIndex((one_task:CustomTask) => one_task.id === task.id) // Gets The Task Index
+        const target_position:number = task_index + direction // Gets The Target Position
 
-        const ordered:CustomTask[] = [...tasks] // Gets The Ordered
-        const [moved] = ordered.splice(index, 1) // Gets The Moved
-        if(moved) ordered.splice(target, 0, moved)
-        saveOrder(ordered)
+        if(task_index < 0 || target_position < 0 || target_position >= tasks.length) return
+
+        const ordered_tasks:CustomTask[] = [...tasks] // Gets The Ordered Tasks
+        const [moved_task] = ordered_tasks.splice(task_index, 1) // Gets The Moved Task
+
+        if(moved_task) ordered_tasks.splice(target_position, 0, moved_task)
+        saveOrder(ordered_tasks) // Saves The Tasks Order
     }
 
-    // Function For Delete One Task
+    // Function For Remove The Task
     const remove = async (task:CustomTask):Promise<void> => {
         setMenuTask(null) // Sets The Menu Task
-        const response = await deleteCustomTask(task.id) // Sends The Request
+        const deleted_custom_task_response:ApiResult<ApiEnvelope> = await deleteCustomTask(task.id) // Sends The Request To The Delete Custom Task API
 
-        if(!response.ok) {
-            showAlert(t("Chyba"), response.error.message)
+        if(!deleted_custom_task_response.ok) {
+            showAlert(t("Chyba"), deleted_custom_task_response.error.message) // Shows The Alert
             return
         }
 
         setTasks((previous:CustomTask[]) => previous.filter((one_task:CustomTask) => one_task.id !== task.id)) // Sets The Tasks
     }
 
-    // Function For Delete All Checked Tasks
+    // Function For Remove All Completed Tasks
     const removeCompleted = async ():Promise<void> => {
         const is_confirmed:boolean = await confirmAction({ title: t("Vymazať dokončené úlohy?"), message: t("Počet: {{count}}", { count: completed_ids.length }), confirm_label: t("Vymazať"), is_destructive: true }) // Checks If It Is Confirmed
         if(!is_confirmed) return
 
-        const response = await deleteCompletedCustomTasks(completed_ids) // Sends The Request
+        const deleted_completed_custom_tasks_response:ApiResult<ApiEnvelope> = await deleteCompletedCustomTasks(completed_ids) // Sends The Request To The Delete Completed Custom Tasks API
 
-        if(!response.ok) {
-            showAlert(t("Chyba"), response.error.message)
+        if(!deleted_completed_custom_tasks_response.ok) {
+            showAlert(t("Chyba"), deleted_completed_custom_tasks_response.error.message) // Shows The Alert
             return
         }
 
@@ -120,64 +123,64 @@ export default function CustomTasksCard({ onTaskAdded }:CustomTasksCardProps) {
         setTasks((previous:CustomTask[]) => previous.filter((task:CustomTask) => !completed_ids.includes(task.id))) // Sets The Tasks
     }
 
-    // Function For Render One Task
+    // Function For Render The Task
     const renderTask = ({ item, index, drag, is_dragging }:{ item:CustomTask, index:number, drag?:() => void, is_dragging:boolean }) => {
         return (
-                <View style = {[styles.task, is_dragging ? styles.task_dragging : null]}>
-                    <Pressable
-                        onPress = {() => toggle(item)}
-                        accessibilityRole = "checkbox"
-                        accessibilityState = {{ checked: item.is_completed }}
-                        accessibilityLabel = {item.title}
-                        accessibilityActions = {[...(index > 0 ? [{ name: "move_up", label: t("Posunúť vyššie") }] : []), ...(index < tasks.length - 1 ? [{ name: "move_down", label: t("Posunúť nižšie") }] : [])]}
-                        onAccessibilityAction = {(event) => move(item, event.nativeEvent.actionName === "move_up" ? -1 : 1)}
-                        style = {({ pressed }:PressableStateCallbackType) => [styles.task_main, pressed ? styles.pressed : null]}
-                    >
-                        <View style = {[styles.checkbox, item.is_completed ? styles.checkbox_checked : null]}>
-                            {item.is_completed &&
-                                <Icon
-                                    name = "check"
-                                    size = {11}
-                                    color = "on_primary"
-                                />
-                            }
-                        </View>
-
-                        <Text
-                            variant = "body"
-                            color = {item.is_completed ? "text_muted" : "text"}
-                            style = {[styles.flex, item.is_completed ? styles.strike : null]}
-                        >
-                            {item.title}
-                        </Text>
-                    </Pressable>
-
-                    {tasks.length > 1 && drag && (
-                        <Pressable
-                            onLongPress = {drag}
-                            delayLongPress = {120}
-                            disabled = {is_dragging}
-                            hitSlop = {6}
-                            accessibilityElementsHidden
-                            importantForAccessibility = "no"
-                            style = {styles.handle}
-                        >
+            <View style = {[styles.task, is_dragging ? styles.task_dragging : null]}>
+                <Pressable
+                    onPress = {() => toggle(item)}
+                    accessibilityRole = "checkbox"
+                    accessibilityState = {{ checked: item.is_completed }}
+                    accessibilityLabel = {item.title}
+                    accessibilityActions = {[...(index > 0 ? [{ name: "move_up", label: t("Posunúť vyššie") }] : []), ...(index < tasks.length - 1 ? [{ name: "move_down", label: t("Posunúť nižšie") }] : [])]}
+                    onAccessibilityAction = {(event) => move(item, event.nativeEvent.actionName === "move_up" ? -1 : 1)}
+                    style = {({ pressed }:PressableStateCallbackType) => [styles.task_main, pressed ? styles.pressed : null]}
+                >
+                    <View style = {[styles.checkbox, item.is_completed ? styles.checkbox_checked : null]}>
+                        {item.is_completed &&
                             <Icon
-                                name = "grip-vertical"
-                                size = {13}
-                                color = "text_muted"
+                                name = "check"
+                                size = {11}
+                                color = "on_primary"
                             />
-                        </Pressable>
-                    )}
+                        }
+                    </View>
 
-                    <IconButton
-                        icon = "ellipsis"
-                        accessibility_label = {t("Možnosti úlohy")}
-                        onPress = {() => setMenuTask(item)}
-                        variant = "plain"
-                        size = {32}
-                    />
-                </View>
+                    <Text
+                        variant = "body"
+                        color = {item.is_completed ? "text_muted" : "text"}
+                        style = {[styles.flex, item.is_completed ? styles.strike : null]}
+                    >
+                        {item.title}
+                    </Text>
+                </Pressable>
+
+                {tasks.length > 1 && drag && (
+                    <Pressable
+                        onLongPress = {drag}
+                        delayLongPress = {120}
+                        disabled = {is_dragging}
+                        hitSlop = {6}
+                        accessibilityElementsHidden
+                        importantForAccessibility = "no"
+                        style = {styles.handle}
+                    >
+                        <Icon
+                            name = "grip-vertical"
+                            size = {13}
+                            color = "text_muted"
+                        />
+                    </Pressable>
+                )}
+
+                <IconButton
+                    icon = "ellipsis"
+                    accessibility_label = {t("Možnosti úlohy")}
+                    onPress = {() => setMenuTask(item)}
+                    variant = "plain"
+                    size = {32}
+                />
+            </View>
         )
     }
 
@@ -193,6 +196,7 @@ export default function CustomTasksCard({ onTaskAdded }:CustomTasksCardProps) {
                 >
                     {t("Moje úlohy")}
                 </Text>
+
                 {completed_ids.length > 0 &&
                     <Button
                         label = {t("Vymazať dokončené")}
@@ -227,13 +231,15 @@ export default function CustomTasksCard({ onTaskAdded }:CustomTasksCardProps) {
             </View>
 
             {state.status === "loading" ? (
-                <View style = {styles.skeletons}>{[0, 1].map((index:number) => (
-                    <Skeleton
-                        key = {index}
-                        height = {44}
-                        radius = {radii.md}
-                    />
-                ))}</View>
+                <View style = {styles.skeletons}>
+                    {[0, 1].map((index:number) => (
+                        <Skeleton
+                            key = {index}
+                            height = {44}
+                            radius = {radii.md}
+                        />
+                    ))}
+                </View>
             ) : state.status === "error" && tasks.length === 0 ? (
                 <ErrorState error = {state.error} onRetry = {refetch} />
             ) : tasks.length === 0 ? (
@@ -264,6 +270,7 @@ export default function CustomTasksCard({ onTaskAdded }:CustomTasksCardProps) {
                             label = {menu_task.is_completed ? t("Označiť ako nesplnené") : t("Označiť ako splnené")}
                             onPress = {() => { toggle(menu_task); setMenuTask(null) }}
                         />
+
                         {menu_index > 0 &&
                             <MenuRow
                                 icon = "arrow-up"
@@ -271,6 +278,7 @@ export default function CustomTasksCard({ onTaskAdded }:CustomTasksCardProps) {
                                 onPress = {() => { move(menu_task, -1); setMenuTask(null) }}
                             />
                         }
+
                         {menu_index >= 0 && menu_index < tasks.length - 1 &&
                             <MenuRow
                                 icon = "arrow-down"
@@ -278,6 +286,7 @@ export default function CustomTasksCard({ onTaskAdded }:CustomTasksCardProps) {
                                 onPress = {() => { move(menu_task, 1); setMenuTask(null) }}
                             />
                         }
+
                         <MenuRow
                             icon = "trash-can"
                             label = {t("Odstrániť")}
@@ -291,7 +300,7 @@ export default function CustomTasksCard({ onTaskAdded }:CustomTasksCardProps) {
     )
 }
 
-const TASK_INSET:number = spacing.sm // Horizontal Inset Of A Task Row Inside Its (Drag) Border
+const TASK_INSET:number = spacing.sm // Defines The Task Inset 
 
 const styles = StyleSheet.create({
     flex: {
@@ -320,7 +329,7 @@ const styles = StyleSheet.create({
     },
 
     task_list: {
-        marginHorizontal: -TASK_INSET, // Bleeds Into The Card's Padding, So The Rows' Inset Keeps The Content Aligned With The Header
+        marginHorizontal: -TASK_INSET,
     },
 
     task: {
@@ -328,9 +337,9 @@ const styles = StyleSheet.create({
         flexDirection: "row",
         alignItems: "center",
         gap: spacing.xs,
-        paddingHorizontal: TASK_INSET - 1, // Leaves Room Between The Drag Border And The Checkbox / Menu Button
+        paddingHorizontal: TASK_INSET - 1,
         backgroundColor: colors.surface,
-        borderWidth: 1, // Always Present (Transparent At Rest), So The Content Doesn't Shift When Dragging Starts
+        borderWidth: 1,
         borderColor: "transparent",
         borderRadius: radii.md,
     },

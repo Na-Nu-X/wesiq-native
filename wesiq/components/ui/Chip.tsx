@@ -1,8 +1,11 @@
-import { Pressable, PressableStateCallbackType, StyleProp, StyleSheet, ViewStyle } from "react-native"
+import { Pressable, StyleSheet } from "react-native"
 import { colors, layout, radii, spacing } from "@/theme"
 import { haptics } from "@/lib/haptics"
 import Text from "./Text"
-import Icon, { IconName } from "./Icon"
+import Icon from "./Icon"
+
+import type { PressableStateCallbackType, StyleProp, ViewStyle } from "react-native"
+import type { IconName } from "./Icon"
 
 export interface ChipProps {
     label:string,

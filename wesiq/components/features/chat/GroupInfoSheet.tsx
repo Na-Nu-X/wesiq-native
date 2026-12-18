@@ -1,7 +1,5 @@
-// Group Info: Photo, Name, Members (Admins Highlighted) And Adding People; Admins Can Change The Photo And Remove Members
-
 import { useState } from "react"
-import { ActivityIndicator, FlatList, ListRenderItemInfo, Pressable, StyleSheet, View } from "react-native"
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from "react-native"
 import * as ImagePicker from "expo-image-picker"
 import { router } from "expo-router"
 import { useTranslation } from "react-i18next"
@@ -9,18 +7,23 @@ import { Button, Chip, Divider, Icon, IconButton, Sheet, Text, UserRow } from "@
 import { colors, spacing } from "@/theme"
 import { haptics } from "@/lib/haptics"
 import { confirmAction, showAlert } from "@/lib/alert"
-import { addChatRoomMembers, ChangedRoomResponse, changeChatRoomAvatar, removeChatRoomMember } from "@/lib/api/endpoints/chat"
+import { addChatRoomMembers, changeChatRoomAvatar, removeChatRoomMember } from "@/lib/api/endpoints/chat"
 import { formatUsername } from "@/lib/format"
 import { useLoggedInUser } from "@/contexts/LoggedInUserContext"
 import GroupAvatar from "./GroupAvatar"
-import UserPicker, { PickedUser } from "./UserPicker"
+import UserPicker from "./UserPicker"
 
+import type { ListRenderItemInfo } from "react-native"
+import type { ChangedRoomResponse } from "@/lib/api/endpoints/chat"
+import type { PickedUser } from "./UserPicker"
 import type { ChatRoom, ChatRoomMember } from "@/types/models"
+import type { ApiResult } from "@/types/api"
+import type { JSX } from "react"
 
 interface GroupInfoSheetProps {
-    room:ChatRoom|null, // Null = Closed
+    room:ChatRoom|null,
     onClose:() => void,
-    onRoomChanged:(response:ChangedRoomResponse) => void // Members Added Or Removed, Photo Changed
+    onRoomChanged:(response:ChangedRoomResponse) => void
 }
 
 const AVATAR_SIZE:number = 84 // Defines The Avatar Size
@@ -28,123 +31,127 @@ const AVATAR_SIZE:number = 84 // Defines The Avatar Size
 export default function GroupInfoSheet({ room, onClose, onRoomChanged }:GroupInfoSheetProps) {
     const { t } = useTranslation() // Initializes The Translations
     const { logged_in_user } = useLoggedInUser() // Gets The Logged In User
+
     const [is_adding, setIsAdding] = useState<boolean>(false) // Stores The Information If The Picker Is Shown
     const [selected_users, setSelectedUsers] = useState<PickedUser[]>([]) // Stores The Selected Users
-    const [is_submitting, setIsSubmitting] = useState<boolean>(false) // Stores If It Is Submitting
-    const [is_avatar_busy, setIsAvatarBusy] = useState<boolean>(false) // Stores If It Is Avatar Busy
-    const [removing_user_id, setRemovingUserId] = useState<number|null>(null) // Stores The Member Being Removed
-
-    // Keeps The Last Room While The Sheet Animates Closed (Adjusted During Render)
+    const [is_submitting, setIsSubmitting] = useState<boolean>(false) // Stores The Information If It Is Submitting
+    const [is_avatar_busy, setIsAvatarBusy] = useState<boolean>(false) // Stores The Information If The Avatar Is Busy
+    const [removing_user_id, setRemovingUserId] = useState<number|null>(null) // Stores The Removing User ID
     const [shown_room, setShownRoom] = useState<ChatRoom|null>(room) // Stores The Shown Room
 
-    if(room && room !== shown_room) setShownRoom(room)
+    if(room && room !== shown_room) setShownRoom(room) // Sets The Shown Room
 
     if(!shown_room) return null
 
     const member_ids:number[] = shown_room.members.map((member:ChatRoomMember) => member.id) // Gets The Member IDs
-    const is_admin:boolean = shown_room.my_role === "admin" // Only Admins Can Change The Photo And Remove People
+    const is_admin:boolean = shown_room.my_role === "admin" // Checks If The User Is An Admin
 
-    // Function For Close The Sheet And Reset The Picker
+    // Function For Close
     const close = ():void => {
         if(is_submitting) return
-        setIsAdding(false) // Sets The Adding State
+        setIsAdding(false) // Sets The Information That The Picker Isn't Shown
         setSelectedUsers([]) // Sets The Selected Users
         onClose()
     }
 
-    // Function For Leave The Picker
+    // Function For Cancel Adding
     const cancelAdding = ():void => {
         if(is_submitting) return
-        setIsAdding(false) // Sets The Adding State
+        setIsAdding(false) // Sets The Information That The Picker Isn't Shown
         setSelectedUsers([]) // Sets The Selected Users
     }
 
-    // Function For Add The Picked People
+    // Function For Submit The Picked People
     const submit = async ():Promise<void> => {
         if(selected_users.length === 0 || is_submitting) return
 
-        setIsSubmitting(true) // Sets The Submitting State
-        const response = await addChatRoomMembers(shown_room.id, selected_users.map((user:PickedUser) => user.id)) // Sends The Request
-        setIsSubmitting(false) // Sets The Submitting State
+        setIsSubmitting(true) // Sets The Information That It Is Submitting
+        const added_chat_room_members_response:ApiResult<ChangedRoomResponse> = await addChatRoomMembers(shown_room.id, selected_users.map((one_user:PickedUser) => one_user.id)) // Sends The Request To The Add Chat Room Members API
+        setIsSubmitting(false) // Sets The Information That It Isn't Submitting
 
-        if(!response.ok) {
+        if(!added_chat_room_members_response.ok) {
             haptics.error()
-            showAlert(t("Chyba"), response.error.message)
+            showAlert(t("Chyba"), added_chat_room_members_response.error.message) // Shows The Alert
             return
         }
 
         haptics.success()
-        onRoomChanged(response.data)
-        setIsAdding(false) // Sets The Adding State
+        onRoomChanged(added_chat_room_members_response.data)
+        setIsAdding(false) // Sets The Information That The Picker Isn't Shown
         setSelectedUsers([]) // Sets The Selected Users
     }
 
-    // Function For Upload A New Photo Or Remove The Current One
+    // Function For Update The Avatar
     const updateAvatar = async (image:Parameters<typeof changeChatRoomAvatar>[1]):Promise<void> => {
-        setIsAvatarBusy(true) // Sets The Avatar Busy State
-        const response = await changeChatRoomAvatar(shown_room.id, image) // Sends The Request
-        setIsAvatarBusy(false) // Sets The Avatar Busy State
+        setIsAvatarBusy(true) // Sets The Information That The Avatar Is Busy
+        const changed_chat_room_avatar_response:ApiResult<ChangedRoomResponse> = await changeChatRoomAvatar(shown_room.id, image) // Sends The Request To The Change Chat Room Avatar API
+        setIsAvatarBusy(false) // Sets The Information That The Avatar Isn't Busy
 
-        if(!response.ok) {
+        if(!changed_chat_room_avatar_response.ok) {
             haptics.error()
-            showAlert(t("Chyba"), response.error.message)
+            showAlert(t("Chyba"), changed_chat_room_avatar_response.error.message) // Shows The Alert
             return
         }
 
         haptics.success()
-        onRoomChanged(response.data)
+        onRoomChanged(changed_chat_room_avatar_response.data)
     }
 
-    // Function For Pick A Square Photo From The Device
+    // Function For Pick The Avatar
     const pickAvatar = async ():Promise<void> => {
         if(is_avatar_busy) return
 
-        const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1], quality: 0.85 }) // Gets The Result
-        const asset = result.canceled ? null : result.assets[0] // Gets The Image
+        const result:ImagePicker.ImagePickerResult = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1], quality: 0.85 }) // Gets The Result
+        const asset:ImagePicker.ImagePickerAsset|null = result.canceled ? null : result.assets[0] // Gets The Image
         if(!asset) return
 
-        await updateAvatar({ uri: asset.uri, name: asset.fileName ?? `group_${Date.now()}.jpg`, mime_type: asset.mimeType ?? "image/jpeg", web_file: asset.file ?? null })
+        // Updates The Avatar
+        await updateAvatar({ 
+            uri: asset.uri, 
+            name: asset.fileName ?? `group_${Date.now()}.jpg`, 
+            mime_type: asset.mimeType ?? "image/jpeg", web_file: asset.file ?? null 
+        })
     }
 
-    // Function For Remove The Photo
+    // Function For Remove The Avatar
     const removeAvatar = async ():Promise<void> => {
         const is_confirmed:boolean = await confirmAction({ title: t("Odstrániť fotku skupiny?"), confirm_label: t("Odstrániť"), is_destructive: true }) // Checks If It Is Confirmed
-        if(is_confirmed) await updateAvatar(null)
+        if(is_confirmed) await updateAvatar(null) // Updates The Avatar
     }
 
-    // Function For Remove A Member (Admins Only)
+    // Function For Remove The Member (Admins Only)
     const removeMember = async (member:ChatRoomMember):Promise<void> => {
         // Checks If It Is Confirmed
         const is_confirmed:boolean = await confirmAction({
             title: t("Odstrániť {{username}} zo skupiny?", { username: formatUsername(member.username) }),
             message: t("Prestane dostávať správy z tejto skupiny. Môžete ho neskôr znova pridať."),
             confirm_label: t("Odstrániť"),
-            is_destructive: true,
+            is_destructive: true
         })
 
         if(!is_confirmed) return
 
         setRemovingUserId(member.id) // Sets The Removing User ID
-        const response = await removeChatRoomMember(shown_room.id, member.id) // Sends The Request
+        const removed_chat_room_member_response:ApiResult<ChangedRoomResponse> = await removeChatRoomMember(shown_room.id, member.id) // Sends The Request To The Remove Chat Room Member API
         setRemovingUserId(null) // Sets The Removing User ID
 
-        if(!response.ok) {
+        if(!removed_chat_room_member_response.ok) {
             haptics.error()
-            showAlert(t("Chyba"), response.error.message)
+            showAlert(t("Chyba"), removed_chat_room_member_response.error.message) // Shows The Alert
             return
         }
 
         haptics.success()
-        onRoomChanged(response.data)
+        onRoomChanged(removed_chat_room_member_response.data)
     }
 
-    // Function For Open A Member's Profile
+    // Function For Open The Profile
     const openProfile = (username:string):void => {
-        close()
-        router.push({ pathname: "/profile/[username]", params: { username } })
+        close() // Closes
+        router.push({ pathname: "/profile/[username]", params: { username } }) // Redirects To The Profile Page
     }
 
-    // Function For Render The Actions Next To A Member (Admin Badge, Or The Remove Button For Admins)
+    // Function For Render The Member Actions
     const renderMemberActions = (member:ChatRoomMember) => {
         if(member.role === "admin") {
             return (
@@ -155,8 +162,14 @@ export default function GroupInfoSheet({ room, onClose, onRoomChanged }:GroupInf
                 />
             )
         }
+
         if(!is_admin || member.id === logged_in_user?.id) return undefined
-        if(removing_user_id === member.id) return <ActivityIndicator color = {colors.spinner} style = {styles.member_spinner} />
+
+        if(removing_user_id === member.id) {
+            return (
+                <ActivityIndicator color = {colors.spinner} style = {styles.member_spinner} />
+            )
+        }
 
         return (
             <IconButton
@@ -170,7 +183,7 @@ export default function GroupInfoSheet({ room, onClose, onRoomChanged }:GroupInf
         )
     }
 
-    // Function For Render One Member
+    // Function For Render The Member
     const renderMember = ({ item }:ListRenderItemInfo<ChatRoomMember>) => (
         <UserRow
             user = {item}
@@ -182,7 +195,7 @@ export default function GroupInfoSheet({ room, onClose, onRoomChanged }:GroupInf
     )
 
     // Gets The Avatar
-    const avatar = (
+    const avatar:JSX.Element = (
         <GroupAvatar
             avatar = {shown_room.avatar}
             name = {shown_room.name}
@@ -199,13 +212,16 @@ export default function GroupInfoSheet({ room, onClose, onRoomChanged }:GroupInf
             size = "large"
             is_scrollable = {false}
             is_dismissable = {!is_submitting}
-            header_right = {is_adding ? <Button
-                label = {t("Späť")}
-                onPress = {cancelAdding}
-                variant = "ghost"
-                size = "sm"
-                is_disabled = {is_submitting}
-            /> : undefined}
+
+            header_right = {
+                is_adding ? <Button
+                    label = {t("Späť")}
+                    onPress = {cancelAdding}
+                    variant = "ghost"
+                    size = "sm"
+                    is_disabled = {is_submitting}
+                /> : undefined
+            }
 
             footer = {is_adding ? (
                 <Button
@@ -271,6 +287,7 @@ export default function GroupInfoSheet({ room, onClose, onRoomChanged }:GroupInf
                             >
                                 {shown_room.name ?? t("Skupina")}
                             </Text>
+
                             <Text variant = "callout" color = "text_secondary">{t("Členovia: {{count}}", { count: shown_room.members_count })}</Text>
 
                             {is_admin && (
@@ -283,6 +300,7 @@ export default function GroupInfoSheet({ room, onClose, onRoomChanged }:GroupInf
                                         size = "sm"
                                         is_disabled = {is_avatar_busy}
                                     />
+
                                     {!!shown_room.avatar &&
                                         <Button
                                             label = {t("Odstrániť fotku")}

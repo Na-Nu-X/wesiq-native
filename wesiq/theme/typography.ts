@@ -1,6 +1,8 @@
 // Typography (Poppins For UI Text, Brand Fonts Only For The Logo And Timers)
 
-import { Platform, TextStyle } from "react-native"
+import { Platform } from "react-native"
+
+import type { TextStyle } from "react-native"
 
 // Poppins Families By Weight (Each Weight Is A Separate Font File, Android Ignores fontWeight On Custom Fonts)
 const POPPINS_BY_WEIGHT = {

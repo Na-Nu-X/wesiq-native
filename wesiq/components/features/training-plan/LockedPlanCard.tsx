@@ -1,26 +1,30 @@
-// Locked Official Training Plan Card (For Subscribers Only - The Server Hides The Exercises)
-
-import { ReactNode } from "react"
 import { StyleSheet, View } from "react-native"
 import { useTranslation } from "react-i18next"
 import { Card, Icon, Text } from "@/components/ui"
 import { colors, radii, spacing } from "@/theme"
 
+import type { ReactNode } from "react"
 import type { PlanSummary } from "./model"
 
 interface LockedPlanCardProps {
     plan:PlanSummary,
-    onPress:() => void, // Opens The Subscription Screen
-    details?:ReactNode, // Extra Content Under The Header (E.g. Official Plan Details)
-    details_label?:string // Screen Reader Text Of The Details
+    onPress:() => void,
+    details?:ReactNode,
+    details_label?:string
 }
 
-const PLACEHOLDER_WIDTHS:readonly `${number}%`[] = ["78%", "56%", "68%"] // Widths Of The Hidden Exercise Lines
+const PLACEHOLDER_WIDTHS:readonly `${number}%`[] = ["78%", "56%", "68%"] // Defines The Placeholder Widths
 
-export default function LockedPlanCard({ plan, onPress, details, details_label }:LockedPlanCardProps) {
+export default function LockedPlanCard({ 
+    plan, 
+    onPress, 
+    details, 
+    details_label 
+}:LockedPlanCardProps) {
     const { t } = useTranslation() // Initializes The Translations
+
     const title:string = plan.title || t("Tréningový plán") // Gets The Title
-    const placeholder_count:number = Math.max(2, Math.min(PLACEHOLDER_WIDTHS.length, plan.rows.length)) // One Line Per Hidden Row (2 - 3)
+    const placeholder_count:number = Math.max(2, Math.min(PLACEHOLDER_WIDTHS.length, plan.rows.length)) // Gets The Placeholder Count
 
     return (
         <Card
@@ -40,6 +44,7 @@ export default function LockedPlanCard({ plan, onPress, details, details_label }
                         size = {11}
                         color = "premium"
                     />
+
                     <Text variant = "label" color = "premium">{t("Prémiový plán")}</Text>
                 </View>
             </View>
@@ -72,8 +77,11 @@ export default function LockedPlanCard({ plan, onPress, details, details_label }
                     size = {12}
                     color = "premium"
                 />
+
                 <Text variant = "label" color = "premium">{t("Odomknúť s predplatným")}</Text>
+
                 <View style = {styles.flex} />
+
                 <Icon
                     name = "chevron-right"
                     size = {12}

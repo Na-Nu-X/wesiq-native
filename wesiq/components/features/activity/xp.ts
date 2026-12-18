@@ -1,5 +1,3 @@
-// XP And Daily Challenge Rules (Same Formulas As Before)
-
 import i18n from "@/lib/i18n"
 
 import type { OfficialTask } from "@/types/models"
@@ -8,24 +6,22 @@ export const BASE_XP_PER_HOUR:number = 100 // Defines The Base XP Per Hour
 export const XP_BOOST_MULTIPLIER:number = 2 // Defines The XP Boost Multiplier
 export const XP_BOOST_DURATION_MS:number = 30 * 60 * 1000 // Defines The XP Boost Duration MS
 
-// Function For Calculate The Gained XP (Time Inside The Boost Window Counts Multiple Times)
-export const calculateGainedXp = (elapsed_ms:number, xp_boost_expiration_time:string|null, start_time_ms?:number, end_time_ms?:number):number => {
-    const activity_end:number = end_time_ms ?? Date.now() // Gets The Activity End
-    const activity_start:number = start_time_ms ?? activity_end - elapsed_ms // Gets The Activity Start
+// Function For Calculate The Gained XP
+export const calculateGainedXp = (elapsed_ms:number, xp_boost_expiration_time:string|null, start_time?:number, end_time?:number):number => {
+    const activity_end:number = end_time ?? Date.now() // Gets The Activity End Time
+    const activity_start:number = start_time ?? activity_end - elapsed_ms // Gets The Activity Start Time
     const xp_per_ms:number = BASE_XP_PER_HOUR / (60 * 60 * 1000) // Gets The XP Per MS
 
-    let boosted_ms:number = 0 // Gets The Boosted MS
+    let boosted_time:number = 0 // Stores The Boosted Time In MS
 
     if(xp_boost_expiration_time) {
         const boost_end:number = new Date(xp_boost_expiration_time).getTime() // Gets The Boost End
-        if(boost_end > activity_start) boosted_ms = Math.min(boost_end, activity_end) - activity_start
+        if(boost_end > activity_start) boosted_time = Math.min(boost_end, activity_end) - activity_start // Sets The Boosted Time
     }
 
-    boosted_ms = Math.max(0, Math.min(boosted_ms, elapsed_ms))
-    return Math.round((elapsed_ms - boosted_ms) * xp_per_ms + boosted_ms * xp_per_ms * XP_BOOST_MULTIPLIER)
+    boosted_time = Math.max(0, Math.min(boosted_time, elapsed_ms)) // Sets The Boosted Time
+    return Math.round((elapsed_ms - boosted_time) * xp_per_ms + boosted_time * xp_per_ms * XP_BOOST_MULTIPLIER) // Sets The Boosted Time
 }
-
-// ---------- Daily Challenges ----------
 
 export interface LiveProgressInput {
     elapsed_seconds:number,
@@ -33,13 +29,13 @@ export interface LiveProgressInput {
     average_seconds:number
 }
 
-interface ChallengeRule {
+export interface ChallengeRule {
     label:string,
     icon:"stopwatch"|"bolt"|"chart-line"|"list-check"|"dumbbell"|"trophy"|"plus",
-    live_progress?:(input:LiveProgressInput) => number // Progress Measured On The Device While The Timer Runs
+    live_progress?:(input:LiveProgressInput) => number
 }
 
-// Function For Get The Rules By The Server "data" Key
+// Function For Get The Challenge Rules
 export const getChallengeRule = (data:string):ChallengeRule => {
     // Gets The Rules
     const rules:Record<string, ChallengeRule> = {
@@ -54,16 +50,16 @@ export const getChallengeRule = (data:string):ChallengeRule => {
         "complete_training_plan_activity": { label: i18n.t("Dokonči aktivitu podľa tréningového plánu."), icon: "dumbbell" },
         "2_activities": { label: i18n.t("Zaznamenaj 2 aktivity."), icon: "list-check" },
         "complete_all_official_tasks": { label: i18n.t("Splň všetky dnešné výzvy."), icon: "trophy" },
-        "add_custom_task": { label: i18n.t("Pridaj vlastnú úlohu."), icon: "plus" },
+        "add_custom_task": { label: i18n.t("Pridaj vlastnú úlohu."), icon: "plus" }
     }
 
     return rules[data] ?? { label: data, icon: "trophy" }
 }
 
-// Function For Get The Shown Progress (Server Progress, Or The Live Progress While Recording When It's Higher)
+// Function For Get The Challenge Progress
 export const getChallengeProgress = (task:OfficialTask, input:LiveProgressInput|null):number => {
     if(task.is_completed) return 100
 
-    const live:number = input ? getChallengeRule(task.data).live_progress?.(input) ?? 0 : 0 // Gets The Live
-    return Math.min(100, Math.max(task.progress_percentage, live))
+    const live_progress:number = input ? getChallengeRule(task.data).live_progress?.(input) ?? 0 : 0 // Gets The Live Progress
+    return Math.min(100, Math.max(task.progress_percentage, live_progress))
 }

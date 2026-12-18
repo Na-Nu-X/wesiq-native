@@ -1,5 +1,3 @@
-// Conversation Options: Profile, Mute, Chat Background (Device Or Built-In), Report
-
 import { useState } from "react"
 import { View } from "react-native"
 import { router } from "expo-router"
@@ -10,14 +8,16 @@ import { spacing } from "@/theme"
 import { haptics } from "@/lib/haptics"
 import { confirmAction, showAlert } from "@/lib/alert"
 import { changeChatBackground, deleteChatBackground, toggleMuteUser } from "@/lib/api/endpoints/chat"
-import { REPORT_REASONS, ReportReason } from "@/lib/api/endpoints/posts"
+import { REPORT_REASONS } from "@/lib/api/endpoints/posts"
 import { reportUser } from "@/lib/api/endpoints/profile"
 import { MenuRow, useReportReasonLabels } from "@/components/features/posts/PostMenuSheet"
 import { formatUsername } from "@/lib/format"
 import ChatBackgroundMenu, { getChatBackgroundFile } from "./ChatBackgroundMenu"
 
+import type { ReportReason } from "@/lib/api/endpoints/posts"
 import type { ChatReceiver } from "@/types/models"
 import type { UploadableFile } from "@/lib/api/upload"
+import type { ApiEnvelope, ApiResult } from "@/types/api"
 
 interface ConversationMenuSheetProps {
     visible:boolean,
@@ -28,39 +28,47 @@ interface ConversationMenuSheetProps {
     onBackgroundChanged:() => void
 }
 
-export default function ConversationMenuSheet({ visible, onClose, receiver, onReceiverChange, background_image, onBackgroundChanged }:ConversationMenuSheetProps) {
+export default function ConversationMenuSheet({ 
+    visible, 
+    onClose, 
+    receiver, 
+    onReceiverChange, 
+    background_image, 
+    onBackgroundChanged 
+}:ConversationMenuSheetProps) {
     const { t } = useTranslation() // Initializes The Translations
+
     const getReasonLabel = useReportReasonLabels() // Gets The Reason Labels
     const [view, setView] = useState<"main"|"report"|"background">("main") // Stores The View
-    const [is_busy, setIsBusy] = useState<boolean>(false) // Stores If It Is Busy
-    const [selected_background_index, setSelectedBackgroundIndex] = useState<number|null>(null) // Stores The Selected Background Index (The Built-In Background Being Uploaded)
+    const [is_busy, setIsBusy] = useState<boolean>(false) // Stores The Information If It Is Busy
+    const [selected_background_index, setSelectedBackgroundIndex] = useState<number|null>(null) // Stores The Selected Background Index
 
-    // Function For Close And Reset
+    // Function For Close
     const close = ():void => {
         setView("main") // Sets The View
         onClose()
     }
 
-    // Function For Mute / Unmute (Optimistic)
+    // Function For Toggle Mute
     const toggleMute = async (value:boolean):Promise<void> => {
         onReceiverChange({ ...receiver, is_muted: value })
-        const response = await toggleMuteUser(receiver.id) // Sends The Request
+        const toggle_mute_user_response:ApiResult<ApiEnvelope> = await toggleMuteUser(receiver.id) // Sends The Request To The Toggle Mute User API
 
-        if(!response.ok) {
+        if(!toggle_mute_user_response.ok) {
             onReceiverChange({ ...receiver, is_muted: !value })
-            showAlert(t("Chyba"), response.error.message)
+            showAlert(t("Chyba"), toggle_mute_user_response.error.message) // Shows The Alert
         }
     }
 
-    // Function For Upload The New Background
+    // Function For Apply The Background
     const applyBackground = async (image:UploadableFile):Promise<void> => {
-        setIsBusy(true) // Sets The Busy State
-        const response = await changeChatBackground(receiver.id, image) // Sends The Request
-        setIsBusy(false) // Sets The Busy State
+        setIsBusy(true) // Sets The Information That It Is Busy
+        const changed_chat_background_image_response:ApiResult<ApiEnvelope> = await changeChatBackground(receiver.id, image) // Sends The Request To The Change Chat Background Image API
+        setIsBusy(false) // Sets The Information That It Isn't Busy
         setSelectedBackgroundIndex(null) // Sets The Selected Background Index
 
-        if(!response.ok) {
-            showAlert(t("Chyba"), response.error.message)
+        if(!changed_chat_background_image_response.ok) {
+            showAlert(t("Chyba"), changed_chat_background_image_response.error.message) // Shows The Alert
             return
         }
 
@@ -69,29 +77,29 @@ export default function ConversationMenuSheet({ visible, onClose, receiver, onRe
         close()
     }
 
-    // Function For Pick A New Background From The Device
+    // Function For Pick The Background
     const pickBackground = async ():Promise<void> => {
-        const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 }) // Gets The Result
-        const asset = result.canceled ? null : result.assets[0] // Gets The Image
+        const result:ImagePicker.ImagePickerResult = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 }) // Gets The Result
+        const asset:ImagePicker.ImagePickerAsset|null = result.canceled ? null : result.assets[0] // Gets The Image
         if(!asset) return
 
         await applyBackground({ uri: asset.uri, name: asset.fileName ?? `background_${Date.now()}.jpg`, mime_type: asset.mimeType ?? "image/jpeg", web_file: asset.file ?? null })
     }
 
-    // Function For Set One Of The Built-In Backgrounds
+    // Function For Select The Built-In Background
     const selectBuiltInBackground = async (index:number):Promise<void> => {
         setSelectedBackgroundIndex(index) // Sets The Selected Background Index
-        setIsBusy(true) // Blocks Other Taps While The Image Is Read
+        setIsBusy(true) // Sets The Information That It Is Busy
 
         try {
-            const image:UploadableFile = await getChatBackgroundFile(index) // Gets The Bundled Image As A File
+            const image:UploadableFile = await getChatBackgroundFile(index) // Gets The Image
             await applyBackground(image)
         }
 
         catch {
-            setIsBusy(false) // Sets The Busy State
+            setIsBusy(false) // Sets The Information That It Isn't Busy
             setSelectedBackgroundIndex(null) // Sets The Selected Background Index
-            showAlert(t("Chyba"), t("Pozadie sa nepodarilo načítať. Skúste to znova."))
+            showAlert(t("Chyba"), t("Pozadie sa nepodarilo načítať. Skúste to znova.")) // Shows The Alert
         }
     }
 
@@ -102,11 +110,12 @@ export default function ConversationMenuSheet({ visible, onClose, receiver, onRe
         const is_confirmed:boolean = await confirmAction({ title: t("Odstrániť pozadie chatu?"), confirm_label: t("Odstrániť"), is_destructive: true }) // Checks If It Is Confirmed
         if(!is_confirmed) return
 
-        setIsBusy(true) // Sets The Busy State
-        const response = await deleteChatBackground(receiver.id, background_image) // Sends The Request
-        setIsBusy(false) // Sets The Busy State
+        setIsBusy(true) // Sets The Information That It Is Busy
+        const deleted_chat_background_image_response:ApiResult<ApiEnvelope> = await deleteChatBackground(receiver.id, background_image) // Sends The Request To The Delete Chat Background Image API
+        setIsBusy(false) // Sets The Information That It Isn't Busy
 
-        if(!response.ok) showAlert(t("Chyba"), response.error.message)
+        if(!deleted_chat_background_image_response.ok) showAlert(t("Chyba"), deleted_chat_background_image_response.error.message) // Shows The Alert
+
         else {
             onBackgroundChanged()
             close()
@@ -115,14 +124,15 @@ export default function ConversationMenuSheet({ visible, onClose, receiver, onRe
 
     // Function For Report The User
     const report = async (reason:ReportReason):Promise<void> => {
-        setIsBusy(true) // Sets The Busy State
-        const response = await reportUser(receiver.id, reason) // Sends The Request
-        setIsBusy(false) // Sets The Busy State
+        setIsBusy(true) // Sets The Information That It Is Busy
+        const reported_user_response:ApiResult<ApiEnvelope> = await reportUser(receiver.id, reason) // Sends The Request To The Report User API
+        setIsBusy(false) // Sets The Information That It Isn't Busy
 
-        if(!response.ok) showAlert(t("Chyba"), response.error.message)
+        if(!reported_user_response.ok) showAlert(t("Chyba"), reported_user_response.error.message) // Shows The Alert
+
         else {
             close()
-            showAlert(t("Ďakujeme za nahlásenie"), t("Účet skontrolujeme. Nahlasovateľ zostáva anonymný."))
+            showAlert(t("Ďakujeme za nahlásenie"), t("Účet skontrolujeme. Nahlasovateľ zostáva anonymný.")) // Shows The Alert
         }
     }
 
@@ -179,6 +189,7 @@ export default function ConversationMenuSheet({ visible, onClose, receiver, onRe
                         />
 
                         <Divider inset = {spacing.md} />
+
                         <MenuRow
                             icon = "image"
                             label = {background_image ? t("Zmeniť pozadie chatu") : t("Nastaviť pozadie chatu")}
@@ -189,6 +200,7 @@ export default function ConversationMenuSheet({ visible, onClose, receiver, onRe
                         {!!background_image && (
                             <>
                                 <Divider inset = {spacing.md} />
+
                                 <MenuRow
                                     icon = "eraser"
                                     label = {t("Odstrániť pozadie chatu")}
@@ -199,6 +211,7 @@ export default function ConversationMenuSheet({ visible, onClose, receiver, onRe
                         )}
 
                         <Divider inset = {spacing.md} />
+
                         <MenuRow
                             icon = "flag"
                             label = {t("Nahlásiť")}

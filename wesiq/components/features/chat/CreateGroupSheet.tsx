@@ -1,5 +1,3 @@
-// New Group Chat: Name The Group, Pick People, Then Open The New Chat
-
 import { useState } from "react"
 import { StyleSheet } from "react-native"
 import { router } from "expo-router"
@@ -9,9 +7,11 @@ import { spacing } from "@/theme"
 import { haptics } from "@/lib/haptics"
 import { showAlert } from "@/lib/alert"
 import { createGroupChat } from "@/lib/api/endpoints/chat"
-import UserPicker, { PickedUser } from "./UserPicker"
+import UserPicker from "./UserPicker"
 
-export const MAX_GROUP_NAME_LENGTH:number = 100 // Mirrors ChatRoom.name max_length
+import type { PickedUser } from "./UserPicker"
+
+export const MAX_GROUP_NAME_LENGTH:number = 100 // Defines The Maximum Group Name Length
 
 interface CreateGroupSheetProps {
     visible:boolean,
@@ -20,43 +20,44 @@ interface CreateGroupSheetProps {
 
 export default function CreateGroupSheet({ visible, onClose }:CreateGroupSheetProps) {
     const { t } = useTranslation() // Initializes The Translations
+
     const [name, setName] = useState<string>("") // Stores The Group Name
-    const [selected_users, setSelectedUsers] = useState<PickedUser[]>([]) // Stores The Picked People
-    const [is_submitting, setIsSubmitting] = useState<boolean>(false) // Stores If It Is Submitting
+    const [selected_users, setSelectedUsers] = useState<PickedUser[]>([]) // Stores The Selected Users
+    const [is_submitting, setIsSubmitting] = useState<boolean>(false) // Stores The Information If It Is Submitting
 
     const trimmed_name:string = name.trim() // Gets The Trimmed Name
     const can_submit:boolean = trimmed_name.length > 0 && selected_users.length > 0 // Checks If It Can Submit
 
-    // Function For Reset The Form
+    // Function For Reset
     const reset = ():void => {
         setName("") // Sets The Name
         setSelectedUsers([]) // Sets The Selected Users
     }
 
-    // Function For Close The Sheet (Not While Creating)
+    // Function For Close
     const close = ():void => {
         if(is_submitting) return
         onClose()
     }
 
-    // Function For Create The Group And Open It
+    // Function For Submit
     const submit = async ():Promise<void> => {
         if(!can_submit || is_submitting) return
 
-        setIsSubmitting(true) // Sets The Submitting State
+        setIsSubmitting(true) // Sets The Information That It Is Submitting
         const response = await createGroupChat(trimmed_name, selected_users.map((user:PickedUser) => user.id)) // Sends The Request
-        setIsSubmitting(false) // Sets The Submitting State
+        setIsSubmitting(false) // Sets The Information That It Isn't Submitting
 
         if(!response.ok) {
             haptics.error()
-            showAlert(t("Chyba"), response.error.message)
+            showAlert(t("Chyba"), response.error.message) // Shows The Alert
             return
         }
 
         haptics.success()
         reset()
         onClose()
-        router.push({ pathname: "/chat/group/[room_id]", params: { room_id: String(response.data.room.id) } })
+        router.push({ pathname: "/chat/group/[room_id]", params: { room_id: String(response.data.room.id) } }) // Redirects To The Chat Group Page
     }
 
     return (

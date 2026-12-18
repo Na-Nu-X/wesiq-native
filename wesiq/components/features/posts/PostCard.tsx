@@ -1,7 +1,5 @@
-// One Post In The Feed Or On The Post Screen
-
 import { memo, useEffect, useRef, useState } from "react"
-import { Image as NativeImage, LayoutChangeEvent, Linking, NativeScrollEvent, NativeSyntheticEvent, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native"
+import { Image as NativeImage, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native"
 import { Image } from "expo-image"
 import { router } from "expo-router"
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from "react-native-reanimated"
@@ -18,64 +16,71 @@ import { getFollowState, getToggledFollowFlags, toggleFollow } from "@/lib/api/e
 import { useLoggedInUser } from "@/contexts/LoggedInUserContext"
 import PostVideo, { usePlayingVideo } from "./PostVideo"
 import Caption from "./Caption"
-import HeartParticles, { createHeartParticles, HeartParticle } from "./HeartParticles"
+import HeartParticles, { createHeartParticles } from "./HeartParticles"
 
-import type { Post, PostAuthor, PostMedia } from "@/types/models"
+import type { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent } from "react-native"
+import type { HeartParticle } from "./HeartParticles"
+import type { Post, PostAuthor, PostMedia, TaggedUser } from "@/types/models"
+import type { RefObject } from "react"
+import type { SharedValue } from "react-native-reanimated"
+import type { FollowState } from "@/lib/api/endpoints/users"
+import type { ApiEnvelope } from "@/types/api"
+import type { ApiResult } from "@/types/api"
+import type { AnimatedStyleHandle } from "react-native-reanimated/lib/typescript/hook/commonTypes"
 
-const DEFAULT_IMAGE_RATIO:number = 4 / 5 // Until The Photo Size Is Known
-const DEFAULT_VIDEO_RATIO:number = 16 / 9 // Videos Without A Thumbnail
-const MIN_MEDIA_RATIO:number = 9 / 16 // Tallest Frame (Vertical Phone Photo / Video)
-const MAX_MEDIA_RATIO:number = 1.91 // Widest Frame (Landscape)
+const DEFAULT_IMAGE_RATIO:number = 4 / 5 // Defines The Default Image Aspect Ratio
+const DEFAULT_VIDEO_RATIO:number = 16 / 9 // Defines The Default Video Aspect Ratio
+const MIN_MEDIA_RATIO:number = 9 / 16 // Defines The Minimum Media Aspect Ratio (Vertical Phone Photo / Video)
+const MAX_MEDIA_RATIO:number = 1.91 // Defines The Maximum Media Aspect Ratio (Landscape)
 
 const aspect_ratio_cache:Map<string, number> = new Map() // Keeps Measured Sizes While Scrolling The Feed
 
-// Function For Get The URL Whose Size Gives The Shape Of One Media (The Thumbnail For Videos)
-const getRatioUri = (media:PostMedia):string|null => getMediaUrl(media.is_video ? media.thumbnail : media.file)
+const getRatioUri = (media:PostMedia):string|null => getMediaUrl(media.is_video ? media.thumbnail : media.file) // Function For Get The Ratio URI
+const getFallbackRatio = (media:PostMedia):number => media.is_video ? DEFAULT_VIDEO_RATIO : DEFAULT_IMAGE_RATIO // Function For Get The Fallback Ratio
 
-// Function For Get The Ratio Used Before The Size Of One Media Is Known
-const getFallbackRatio = (media:PostMedia):number => media.is_video ? DEFAULT_VIDEO_RATIO : DEFAULT_IMAGE_RATIO
-
-// Function For Measure The Shape Of Every Photo / Video Thumbnail (Each Slide Gets Its Own Frame Shape)
+// Function For Use The Media Aspect Ratios
 function useMediaAspectRatios(media:PostMedia[]):number[] {
-    const [measured, setMeasured] = useState<Record<string, number>>({}) // Stores The Measured
-    const uris_key:string = media.map((item:PostMedia) => getRatioUri(item) ?? "").join("|") // Gets The Uris Key
+    const [measured, setMeasured] = useState<Record<string, number>>({}) // Stores The Measured Ratios
+    const uris_key:string = media.map((item:PostMedia) => getRatioUri(item) ?? "").join("|") // Gets The Key Of All URIs
 
     // Initializes The Measurement Of Every Media
     useEffect(() => {
-        let is_active:boolean = true // Checks If It Is Active
+        let is_active:boolean = true // Checks If The Component Is Still Mounted
 
         for(const uri of uris_key.split("|")) {
             if(!uri || aspect_ratio_cache.has(uri)) continue
 
             NativeImage.getSize(uri, (width:number, height:number) => {
                 if(height <= 0) return
-                const ratio:number = Math.min(MAX_MEDIA_RATIO, Math.max(MIN_MEDIA_RATIO, width / height)) // Gets The Ratio
-                aspect_ratio_cache.set(uri, ratio)
-                if(is_active) setMeasured((previous:Record<string, number>) => ({ ...previous, [uri]: ratio }))
+                const ratio:number = Math.min(MAX_MEDIA_RATIO, Math.max(MIN_MEDIA_RATIO, width / height)) // Gets The Aspect Ratio
+
+                aspect_ratio_cache.set(uri, ratio) // Caches The Aspect Ratio
+                if(is_active) setMeasured((previous:Record<string, number>) => ({ ...previous, [uri]: ratio })) // Sets The Measured Aspect Ratio
             }, () => {})
         }
 
         return () => { is_active = false }
     }, [uris_key])
 
-    return media.map((item:PostMedia) => {
-        const uri:string|null = getRatioUri(item) // Gets The URI
-        if(!uri) return getFallbackRatio(item)
-        return aspect_ratio_cache.get(uri) ?? measured[uri] ?? getFallbackRatio(item)
+    return media.map((one_media:PostMedia) => {
+        const uri:string|null = getRatioUri(one_media) // Gets The URI
+        if(!uri) return getFallbackRatio(one_media) // Gets The Fallback Aspect Ratio
+        return aspect_ratio_cache.get(uri) ?? measured[uri] ?? getFallbackRatio(one_media) // Gets The Aspect Ratio
     })
 }
+
 const DOUBLE_TAP_MS:number = 280 // Defines The Double Tap MS
 
 interface PostCardProps {
     post:Post,
     onPostChange:(post:Post) => void,
-    onAuthorChange:(user_id:number, changes:Partial<PostAuthor>) => void, // Updates Every Post Of The Author (Follow State)
+    onAuthorChange:(user_id:number, changes:Partial<PostAuthor>) => void,
     onOpenComments:(post:Post) => void,
     onOpenMenu:(post:Post) => void,
     onShare:(post:Post) => void,
-    onShowLikes:(post:Post) => void, // Long Press On The Like Button
+    onShowLikes:(post:Post) => void,
     onRequireLogin:() => void,
-    is_detail?:boolean // On The Post Screen (Caption Fully Expanded)
+    is_detail?:boolean
 }
 
 function PostCard({ 
@@ -92,26 +97,25 @@ function PostCard({
     const { t } = useTranslation() // Initializes The Translations
     const { logged_in_user, setLoggedInUser } = useLoggedInUser() // Gets The Logged In User
 
-    const [media_width, setMediaWidth] = useState<number>(0) // Stores The Width Of The Media Frame
-    const [media_index, setMediaIndex] = useState<number>(0) // Stores The Visible Media
-    const [is_follow_busy, setIsFollowBusy] = useState<boolean>(false) // Stores If It Is Follow Busy
-    const last_tap = useRef<number>(0) // Detects Double Taps
-    const heart_scale = useSharedValue<number>(0) // Big Heart On Double Tap
-    const media_ratios:number[] = useMediaAspectRatios(post.media) // Shape Of Every Slide
-    const active_media_index:number = Math.min(media_index, Math.max(0, post.media.length - 1)) // Guards Against A Shorter Media List After An Edit
-    const media_ratio:number = media_ratios[active_media_index] ?? DEFAULT_IMAGE_RATIO // The Frame Follows The Visible Slide
+    const { playing_media_id, setPlayingMediaId } = usePlayingVideo() // Stores The Playing Media ID
+
+    const [media_width, setMediaWidth] = useState<number>(0) // Stores The Media Width
+    const [media_index, setMediaIndex] = useState<number>(0) // Stores The Media Index
+    const [particles, setParticles] = useState<HeartParticle[]>([]) // Stores The Heart Particles
+    const [is_follow_busy, setIsFollowBusy] = useState<boolean>(false) // Stores The Information If The Follow Is Busy
+    const last_tap:RefObject<number> = useRef<number>(0) // Stores The Last Tap (Detects Double Taps)
+    const heart_scale:SharedValue<number> = useSharedValue<number>(0) // Big Heart On Double Tap
+    const media_ratios:number[] = useMediaAspectRatios(post.media) // Gets The Media Ratios
+    const active_media_index:number = Math.min(media_index, Math.max(0, post.media.length - 1)) // Gets The Active Media Index
+    const media_ratio:number = media_ratios[active_media_index] ?? DEFAULT_IMAGE_RATIO // Gets The Media Ratio
     const media_height:number = media_width > 0 ? media_width / media_ratio : 0 // Gets The Media Height
-    const { playing_media_id, setPlayingMediaId } = usePlayingVideo() // Pauses A Video That Was Swiped Away
-    const [particles, setParticles] = useState<HeartParticle[]>([]) // Stores The Particles (Small Hearts Bursting From The Like Button)
 
     const is_own:boolean = logged_in_user?.id === post.user.id // Stores The Information If The Post Belongs To The Logged In User
-    const is_liked:boolean = logged_in_user ? post.likes_from_users.includes(logged_in_user.id) : false // Checks If It Is Liked
-    const is_saved:boolean = logged_in_user ? logged_in_user.saved_posts.includes(post.id) : false // Checks If It Is Saved
-    const follow_state = getFollowState(post.user) // Gets The Follow State
+    const is_liked:boolean = logged_in_user ? post.likes_from_users.includes(logged_in_user.id) : false // Checks If The Post Is Liked
+    const is_saved:boolean = logged_in_user ? logged_in_user.saved_posts.includes(post.id) : false // Checks If The Post Is Saved
+    const follow_state:FollowState = getFollowState(post.user) // Gets The Follow State
 
-    // ---------- Actions ----------
-
-    // Function For Like / Unlike (Optimistic, Rolled Back On Failure)
+    // Function For Toggle Like
     const toggleLike = async (force_like:boolean = false):Promise<void> => {
         if(!logged_in_user) {
             onRequireLogin()
@@ -120,24 +124,24 @@ function PostCard({
 
         if(force_like && is_liked) return
 
-        const next_liked:boolean = !is_liked // Gets The Next Liked
+        const next_liked:boolean = !is_liked // Gets The Next Liked State
         haptics.light()
-        if(next_liked) setParticles(createHeartParticles()) // Bursts The Hearts (Only When Liking)
+        if(next_liked) setParticles(createHeartParticles()) // Sets The Particles
 
-        // Gets The Updated
-        const updated:Post = {
+        // Gets The Updated Post
+        const updated_post:Post = {
             ...post,
             likes: Math.max(0, post.likes + (next_liked ? 1 : -1)),
-            likes_from_users: next_liked ? [...post.likes_from_users, logged_in_user.id] : post.likes_from_users.filter((id:number) => id !== logged_in_user.id),
+            likes_from_users: next_liked ? [...post.likes_from_users, logged_in_user.id] : post.likes_from_users.filter((id:number) => id !== logged_in_user.id)
         }
 
-        onPostChange(updated)
+        onPostChange(updated_post)
 
-        const response = await togglePostLike(post.id) // Sends The Request
-        if(!response.ok) onPostChange(post)
+        const toggle_post_like_response:ApiResult<ApiEnvelope> = await togglePostLike(post.id) // Sends The Request To The Toggle Post Like API
+        if(!toggle_post_like_response.ok) onPostChange(post)
     }
 
-    // Function For Save / Unsave (Optimistic)
+    // Function For Toggle Save
     const toggleSave = async ():Promise<void> => {
         if(!logged_in_user) {
             onRequireLogin()
@@ -145,14 +149,24 @@ function PostCard({
         }
 
         haptics.selection()
-        const previous_saved = logged_in_user.saved_posts // Gets The Previous Saved
-        setLoggedInUser({ ...logged_in_user, saved_posts: is_saved ? previous_saved.filter((id) => id !== post.id) : [...previous_saved, post.id] }) // Sets The Logged In User
+        const previous_saved_posts:string[] = logged_in_user.saved_posts // Gets The Previous Saved Posts
 
-        const response = await togglePostSave(post.id) // Sends The Request
+        // Sets The Logged In User
+        setLoggedInUser({ 
+            ...logged_in_user, 
+            saved_posts: is_saved ? previous_saved_posts.filter((id:string) => id !== post.id) : [...previous_saved_posts, post.id] 
+        }) 
 
-        if(!response.ok) {
-            setLoggedInUser({ ...logged_in_user, saved_posts: previous_saved }) // Sets The Logged In User
-            showAlert(t("Chyba"), response.error.message)
+        const toggle_post_save_response:ApiResult<ApiEnvelope> = await togglePostSave(post.id) // Sends The Request To The Toggle Post Save API
+
+        if(!toggle_post_save_response.ok) {
+            // Sets The Logged In User
+            setLoggedInUser({ 
+                ...logged_in_user, 
+                saved_posts: previous_saved_posts 
+            }) 
+            
+            showAlert(t("Chyba"), toggle_post_save_response.error.message) // Shows The Alert
         }
     }
 
@@ -163,12 +177,12 @@ function PostCard({
             return
         }
 
-        setIsFollowBusy(true) // Sets The Follow Busy State
-        const response = await toggleFollow(post.user.id) // Sends The Request
-        setIsFollowBusy(false) // Sets The Follow Busy State
+        setIsFollowBusy(true) // Sets The Information That The Follow Is Busy
+        const toggle_follow_response:ApiResult<ApiEnvelope> = await toggleFollow(post.user.id) // Sends The Request To The Toggle Follow API
+        setIsFollowBusy(false) // Sets The Information That The Follow Isn't Busy
 
-        if(!response.ok) {
-            showAlert(t("Chyba"), response.error.message)
+        if(!toggle_follow_response.ok) {
+            showAlert(t("Chyba"), toggle_follow_response.error.message) // Shows The Alert
             return
         }
 
@@ -176,18 +190,18 @@ function PostCard({
         onAuthorChange(post.user.id, getToggledFollowFlags(post.user))
     }
 
-    // Function For Handle A Tap On Media (Double Tap Likes)
+    // Function For Handle The Media Press (Double Tap Likes)
     const handleMediaPress = ():void => {
-        const now:number = Date.now() // Gets The Time
+        const now:number = Date.now() // Gets The Current Time
 
         if(now - last_tap.current < DOUBLE_TAP_MS) {
-            last_tap.current = 0
+            last_tap.current = 0 // Sets The Last Tap
             heart_scale.set(withSequence(withSpring(1, { damping: 9 }), withTiming(1, { duration: 350 }), withTiming(0, { duration: 200 })))
-            toggleLike(true)
+            toggleLike(true) // Toggles The Like
             return
         }
 
-        last_tap.current = now
+        last_tap.current = now // Sets The Last Tap
     }
 
     // Function For Open The Location In Maps
@@ -198,30 +212,37 @@ function PostCard({
         const label:string = encodeURIComponent(post.location?.replace(/<span><\/span>/g, ",") ?? "") // Gets The Label
         const url:string = Platform.OS === "ios" ? `maps:0,0?q=${label}@${latitude},${longitude}` : Platform.OS === "android" ? `geo:${latitude},${longitude}?q=${latitude},${longitude}(${label})` : `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=15/${latitude}/${longitude}` // Gets The URL
 
-        Linking.openURL(url).catch(() => Linking.openURL(`https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=15/${latitude}/${longitude}`))
+        Linking.openURL(url).catch(() => Linking.openURL(`https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=15/${latitude}/${longitude}`)) // Opens The URL
     }
 
-    // Function For Switch The Visible Slide (Pauses The Video Of The Previous Slide)
+    // Function For Switch The Slide
     const changeMediaIndex = (event:NativeSyntheticEvent<NativeScrollEvent>):void => {
         const next_index:number = Math.max(0, Math.min(post.media.length - 1, Math.round(event.nativeEvent.contentOffset.x / media_width))) // Gets The Next Index
+
         if(next_index === media_index) return
 
         const previous_media:PostMedia|undefined = post.media[media_index] // Gets The Previous Media
-        if(previous_media?.is_video && playing_media_id === previous_media.id) setPlayingMediaId(null)
+
+        if(previous_media?.is_video && playing_media_id === previous_media.id) setPlayingMediaId(null) // Sets The Playing Media ID
         setMediaIndex(next_index) // Sets The Media Index
     }
 
-    const heart_style = useAnimatedStyle(() => ({ opacity: heart_scale.get(), transform: [{ scale: 0.6 + heart_scale.get() * 0.6 }] })) // Gets The Heart Style
+    // Gets The Heart Style
+    const heart_style:AnimatedStyleHandle<{
+        opacity:number,
 
-    // The Server Puts "<span></span>" Into Locations With Coordinates (Used As A Line Break On The Website)
+        transform:{
+            scale:number
+        }[]
+    }> = useAnimatedStyle(() => ({ opacity: heart_scale.get(), transform: [{ scale: 0.6 + heart_scale.get() * 0.6 }] }))
+
     const location:string|null = post.location ? post.location.replace(/<span><\/span>/g, ", ").replace(/\s+,/g, ",") : null // Gets The Location
 
-    const show_likes:boolean = !post.hide_likes || is_own // Stores The Information If The Like Count Is Visible
-    const can_show_likers:boolean = show_likes && post.likes > 0 // Stores The Information If The Long Press Opens The Likes Sheet
+    const show_likes:boolean = !post.hide_likes || is_own // Checks If The Like Count Is Visible
+    const can_show_likers:boolean = show_likes && post.likes > 0 // Checks If The Long Press Opens The Likes Sheet
 
     return (
         <View style = {styles.card}>
-            {/* ---------- Header ---------- */}
             <View style = {styles.header}>
                 <Pressable
                     onPress = {() => router.push({ pathname: "/profile/[username]", params: { username: post.user.username } })}
@@ -240,6 +261,7 @@ function PostCard({
                             >
                                 {post.user.username}
                             </Text>
+
                             {post.user.subscription?.is_active &&
                                 <Icon
                                     name = "crown"
@@ -289,7 +311,6 @@ function PostCard({
                 />
             </View>
 
-            {/* ---------- Media ---------- */}
             {post.media.length > 0 && (
                 <View style = {[styles.media_frame, { aspectRatio: media_ratio }]} onLayout = {(event:LayoutChangeEvent) => setMediaWidth(event.nativeEvent.layout.width)}>
                     {media_width > 0 && (
@@ -302,15 +323,15 @@ function PostCard({
                             onScroll = {Platform.OS === "web" ? changeMediaIndex : undefined}
                             scrollEventThrottle = {64}
                         >
-                            {post.media.map((media:PostMedia, index:number) => {
+                            {post.media.map((one_media:PostMedia, index:number) => {
                                 const item_height:number = media_width / (media_ratios[index] ?? media_ratio) // Each Slide Keeps Its Own Shape (No Cropping)
 
                                 return (
-                                    <View key = {media.id} style = {[styles.media_page, { width: media_width, height: media_height }]}>
-                                        {media.is_video ? (
+                                    <View key = {one_media.id} style = {[styles.media_page, { width: media_width, height: media_height }]}>
+                                        {one_media.is_video ? (
                                             <PostVideo
                                                 post = {post}
-                                                media = {media}
+                                                media = {one_media}
                                                 is_active = {index === active_media_index}
                                             />
                                         ) : (
@@ -320,7 +341,7 @@ function PostCard({
                                                 accessibilityHint = {t("Dvojitým ťuknutím označíte páči sa mi to")}
                                             >
                                                 <PostImage
-                                                    media = {media}
+                                                    media = {one_media}
                                                     width = {media_width}
                                                     height = {item_height}
                                                 />
@@ -360,13 +381,12 @@ function PostCard({
                     accessibilityElementsHidden
                     importantForAccessibility = "no-hide-descendants"
                 >
-                    {post.media.map((media:PostMedia, index:number) => (
-                        <View key = {media.id} style = {[styles.dot, index === active_media_index ? styles.dot_active : null]} />
+                    {post.media.map((one_media:PostMedia, index:number) => (
+                        <View key = {one_media.id} style = {[styles.dot, index === active_media_index ? styles.dot_active : null]} />
                     ))}
                 </View>
             )}
 
-            {/* ---------- Actions ---------- */}
             <View style = {styles.actions}>
                 <Pressable 
                     onPress = {() => toggleLike()} 
@@ -386,6 +406,7 @@ function PostCard({
                             color = {is_liked ? "danger" : "text"}
                             is_solid = {is_liked}
                         />
+
                         <HeartParticles particles = {particles} onComplete = {(id:number) => setParticles((previous:HeartParticle[]) => previous.filter((particle:HeartParticle) => particle.id !== id))} />
                     </View>
                     
@@ -408,6 +429,7 @@ function PostCard({
                         color = "text"
                         is_solid = {false}
                     />
+
                     {post.allow_comments &&
                         <Text variant = "body_strong" is_tabular>{post.comments_amount}</Text>
                     }
@@ -441,6 +463,7 @@ function PostCard({
                         color = "text_muted"
                         is_solid = {false}
                     />
+
                     <Text
                         variant = "caption"
                         color = "text_muted"
@@ -467,7 +490,6 @@ function PostCard({
                 </Pressable>
             </View>
 
-            {/* ---------- Caption ---------- */}
             {(post.description || post.tagged_users.length > 0) && (
                 <View style = {styles.caption}>
                     {!!post.description &&
@@ -481,14 +503,15 @@ function PostCard({
                     {post.tagged_users.length > 0 && (
                         <Text variant = "caption" color = "text_secondary">
                             {t("S používateľmi")}{" "}
-                            {post.tagged_users.map((user, index:number) => (
+
+                            {post.tagged_users.map((one_user:TaggedUser, index:number) => (
                                 <Text
-                                    key = {user.id}
+                                    key = {one_user.id}
                                     variant = "caption"
                                     color = "primary_text"
-                                    onPress = {() => router.push({ pathname: "/profile/[username]", params: { username: user.username } })}
+                                    onPress = {() => router.push({ pathname: "/profile/[username]", params: { username: one_user.username } })}
                                 >
-                                    {formatUsername(user.username)}{index < post.tagged_users.length - 1 ? ", " : ""}
+                                    {formatUsername(one_user.username)}{index < post.tagged_users.length - 1 ? ", " : ""}
                                 </Text>
                             ))}
                         </Text>
@@ -511,9 +534,9 @@ function PostCard({
 
 export default memo(PostCard)
 
-// Function For Render One Photo (Shows A Placeholder Instead Of The Browser's Broken Image Icon When Loading Fails)
+// Function For Render The Post Image
 function PostImage({ media, width, height }:{ media:PostMedia, width:number, height:number }) {
-    const [has_failed, setHasFailed] = useState<boolean>(false) // Stores The Information If The Image Failed To Load
+    const [has_failed, setHasFailed] = useState<boolean>(false) // Stores The Information If The Image Has Failed To Load
     const uri:string|null = getMediaUrl(media.file) // Gets The URL
 
     if(has_failed || !uri) {
@@ -587,8 +610,8 @@ const styles = StyleSheet.create({
     },
 
     media_page: {
-        justifyContent: "center", // Centers A Slide Whose Shape Differs From The Frame While Swiping
-        overflow: "hidden", // Keeps Video Controls And Taller Slides Inside Their Own Page
+        justifyContent: "center",
+        overflow: "hidden",
     },
 
     image: {

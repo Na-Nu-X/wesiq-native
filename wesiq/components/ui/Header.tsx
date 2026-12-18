@@ -1,10 +1,11 @@
-import { ReactNode } from "react"
 import { StyleSheet, View } from "react-native"
 import { router } from "expo-router"
 import { useTranslation } from "react-i18next"
 import { layout, spacing } from "@/theme"
 import Text from "./Text"
 import IconButton from "./IconButton"
+
+import type { ReactNode } from "react"
 
 export interface HeaderProps {
     title?:string,

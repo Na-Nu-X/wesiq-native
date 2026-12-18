@@ -1,7 +1,7 @@
 // Modal Sheet: A Bottom Sheet On Phones (Drag Down To Close) And A Centered Dialog On Tablets And Web
 
-import { ReactNode, useCallback, useEffect, useRef, useState } from "react"
-import { HostInstance, Keyboard, KeyboardAvoidingView, LayoutChangeEvent, Modal, ModalProps, NativeScrollEvent, NativeSyntheticEvent, Platform, Pressable, ScrollView, ScrollViewInstance, StyleSheet, TextInput, useWindowDimensions, View } from "react-native"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native"
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from "react-native-gesture-handler"
 import Animated, { Easing, interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated"
 import { scheduleOnRN } from "react-native-worklets"
@@ -12,6 +12,9 @@ import Text from "./Text"
 import IconButton from "./IconButton"
 import ListContextReset from "./ListContextReset"
 import { SheetScrollContext } from "./SheetScroll"
+
+import type { ReactNode } from "react"
+import type { HostInstance, LayoutChangeEvent, ModalProps, NativeScrollEvent, NativeSyntheticEvent, ScrollViewInstance } from "react-native"
 
 export interface SheetProps {
     visible:boolean,
@@ -77,7 +80,7 @@ export default function Sheet({
             const content = scroll_ref.current?.getInnerViewRef() // Gets The Scroll Content
             if(!input || !content || viewport_height.current <= 0) return
 
-            // Measures The Input Inside The Scroll Content (Fails For Inputs Outside Of It, E.g. In The Footer)
+            // Measures The Input Inside The Scroll Content (Fails For Inputs Outside Of It, For Example In The Footer)
             input.measureLayout(content, (_x:number, y:number, _width:number, input_height:number) => {
                 const visible_top:number = scroll_offset.current // Gets The Visible Top
                 const visible_bottom:number = visible_top + viewport_height.current // Gets The Visible Bottom

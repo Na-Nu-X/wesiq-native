@@ -1,7 +1,8 @@
-import { ReactNode } from "react"
-import { Pressable, PressableStateCallbackType, StyleProp, StyleSheet, View, ViewStyle } from "react-native"
+import { Pressable, StyleSheet, View } from "react-native"
 import { colors, layout, radii, shadows, spacing } from "@/theme"
 
+import type { ReactNode } from "react"
+import type { PressableStateCallbackType, StyleProp, ViewStyle } from "react-native"
 import type { SpacingToken } from "@/theme"
 
 export interface CardProps {

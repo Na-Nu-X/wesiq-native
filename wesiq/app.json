@@ -88,7 +88,10 @@
         "android.permission.health.READ_HEART_RATE"
       ],
       "blockedPermissions": [
-        "com.google.android.gms.permission.AD_ID"
+        "com.google.android.gms.permission.AD_ID",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
       ]
     },
     "web": {
@@ -97,6 +100,7 @@
     },
     "plugins": [
       "./plugins/withDisableExtraTranslationLint",
+      "./plugins/withLegacyBleLocation",
       "expo-router",
       [
         "expo-splash-screen",
@@ -111,7 +115,12 @@
         }
       ],
       "expo-font",
-      "expo-secure-store",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ],
       "expo-image",
       "expo-status-bar",
       "expo-web-browser",
@@ -121,7 +130,7 @@
         {
           "photosPermission": "Wesiq needs access to your photos so you can share them in posts and chats and set a profile picture.",
           "cameraPermission": false,
-          "microphonePermission": false
+          "microphonePermission": "Wesiq uses the microphone to record voice messages in chats."
         }
       ],
       [
@@ -143,6 +152,13 @@
         }
       ],
       "react-native-health-connect",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/android-icon-monochrome.png",
+          "color": "#5b8cff"
+        }
+      ],
       "expo-sharing",
       "expo-video",
       [

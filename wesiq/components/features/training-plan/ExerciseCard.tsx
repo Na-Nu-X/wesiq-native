@@ -1,13 +1,13 @@
-// One Exercise In The Training Plan Editor (Name, Unit, Set Groups, Reorder, Remove)
-
 import { memo } from "react"
-import { AccessibilityActionEvent, Pressable, StyleSheet, View } from "react-native"
+import { Pressable, StyleSheet, View } from "react-native"
 import { useTranslation } from "react-i18next"
 import { Button, Card, Icon, IconButton, SegmentedControl, Stepper, Text, TextField } from "@/components/ui"
 import { colors, radii, spacing } from "@/theme"
 import { formatDuration } from "@/lib/format"
-import { countSets, DraftExercise, MAX_EXERCISE_NAME_LENGTH, MAX_SETS_PER_EXERCISE, SetGroup, UNIT_RULES } from "./model"
+import { countSets, MAX_EXERCISE_NAME_LENGTH, MAX_SETS_PER_EXERCISE, UNIT_RULES } from "./model"
 
+import type { AccessibilityActionEvent } from "react-native"
+import type { DraftExercise, SetGroup } from "./model"
 import type { EditorAction } from "./useTrainingPlanEditor"
 import type { ExerciseUnit } from "@/types/models"
 
@@ -16,30 +16,53 @@ interface ExerciseCardProps {
     index:number,
     count:number,
     dispatch:(action:EditorAction) => void,
-    onDragStart?:() => void, // Provided By The Draggable List
+    onDragStart?:() => void,
     is_dragging?:boolean,
     has_name_error?:boolean
 }
 
-// Function For Format A Value With Its Unit (Used For Labels And Totals)
-export const useUnitLabels = () => {
+// Function For Format An Unit Labels
+export const formatUnitLabels = () => {
     const { t } = useTranslation() // Initializes The Translations
 
     return {
         short: (unit:ExerciseUnit):string => unit === "reps" ? t("opak.") : unit === "seconds" ? t("sek.") : t("krokov"),
         name: (unit:ExerciseUnit):string => unit === "reps" ? t("Opakovania") : unit === "seconds" ? t("Čas") : t("Kroky"),
-        format: (value:number, unit:ExerciseUnit):string => unit === "seconds" ? formatDuration(value) : String(value),
+        format: (value:number, unit:ExerciseUnit):string => unit === "seconds" ? formatDuration(value) : String(value)
     }
 }
 
-function ExerciseCard({ exercise, index, count, dispatch, onDragStart, is_dragging = false, has_name_error = false }:ExerciseCardProps) {
+function ExerciseCard({ 
+    exercise, 
+    index, 
+    count, 
+    dispatch, 
+    onDragStart, 
+    is_dragging = false, 
+    has_name_error = false 
+}:ExerciseCardProps) {
     const { t } = useTranslation() // Initializes The Translations
-    const unit_labels = useUnitLabels() // Gets The Unit Labels
-    const rules = UNIT_RULES[exercise.unit] // Gets The Value Rules
-    const total_sets:number = countSets(exercise.sets) // Counts The Sets
-    const display_name:string = exercise.name.trim() || t("Vlastný cvik") // Gets The Name For Labels
 
-    // Function For Handle Screen Reader Actions (Drag & Drop Isn't Usable With A Screen Reader)
+    // Gets The Unit Labels
+    const unit_labels:{
+        short:(unit:ExerciseUnit) => string,
+        name:(unit:ExerciseUnit) => string,
+        format:(value:number, unit:ExerciseUnit) => string
+    } = formatUnitLabels() 
+
+    // Gets The Rules
+    const rules:{
+        min:number,
+        max:number,
+        step:number,
+        default_value:number,
+        default_sets:number
+    } = UNIT_RULES[exercise.unit] 
+
+    const total_sets:number = countSets(exercise.sets) // Gets The Total Sets
+    const display_name:string = exercise.name.trim() || t("Vlastný cvik") // Gets The Displayed Name
+
+    // Function For Handle The Accessibility Action
     const handleAccessibilityAction = (event:AccessibilityActionEvent):void => {
         if(event.nativeEvent.actionName === "move_up") dispatch({ type: "move_exercise", local_id: exercise.local_id, direction: -1 })
         if(event.nativeEvent.actionName === "move_down") dispatch({ type: "move_exercise", local_id: exercise.local_id, direction: 1 })
@@ -56,16 +79,18 @@ function ExerciseCard({ exercise, index, count, dispatch, onDragStart, is_draggi
                 style = {styles.header}
                 accessible
                 accessibilityLabel = {`${index + 1}. ${display_name}, ${t("Série")}: ${total_sets}`}
+
                 accessibilityActions = {[
                     ...(index > 0 ? [{ name: "move_up", label: t("Posunúť vyššie") }] : []),
                     ...(index < count - 1 ? [{ name: "move_down", label: t("Posunúť nižšie") }] : []),
-                    { name: "remove", label: t("Odstrániť cvik") },
+                    { name: "remove", label: t("Odstrániť cvik") }
                 ]}
+
                 onAccessibilityAction = {handleAccessibilityAction}
             >
                 {!!onDragStart && (
                     <Pressable
-                        onPressIn = {onDragStart} // Dragging Starts Immediately From The Handle
+                        onPressIn = {onDragStart}
                         hitSlop = {10}
                         accessibilityElementsHidden
                         importantForAccessibility = "no-hide-descendants"
@@ -126,10 +151,11 @@ function ExerciseCard({ exercise, index, count, dispatch, onDragStart, is_draggi
                         value = {exercise.unit}
                         onChange = {(unit:ExerciseUnit) => dispatch({ type: "set_unit", local_id: exercise.local_id, unit })}
                         accessibility_label = {t("Jednotka")}
+
                         options = {[
                             { value: "reps", label: unit_labels.name("reps") },
                             { value: "seconds", label: unit_labels.name("seconds") },
-                            { value: "steps", label: unit_labels.name("steps") },
+                            { value: "steps", label: unit_labels.name("steps") }
                         ]}
                     />
                 </View>

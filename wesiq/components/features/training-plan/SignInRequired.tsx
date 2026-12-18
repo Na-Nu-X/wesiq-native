@@ -1,5 +1,3 @@
-// Shown Instead Of The Plan Screens When Nobody Is Logged In
-
 import { useTranslation } from "react-i18next"
 import { EmptyState, Screen } from "@/components/ui"
 

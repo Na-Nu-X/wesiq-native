@@ -1,7 +1,5 @@
-// Friends Activity: Workouts, Photos And Videos Shared By The Logged In User And The People They Follow
-
 import { useCallback } from "react"
-import { ActivityIndicator, FlatList, ListRenderItemInfo, StyleSheet, View } from "react-native"
+import { ActivityIndicator, FlatList, StyleSheet, View } from "react-native"
 import { router } from "expo-router"
 import { useTranslation } from "react-i18next"
 import { Button, EmptyState, ErrorState, Header, IconButton, Screen, Skeleton, Text, ThemedRefreshControl } from "@/components/ui"
@@ -13,6 +11,8 @@ import ActivityCard from "@/components/features/friends-activity/ActivityCard"
 import { useActivityFeed } from "@/components/features/friends-activity/useActivityFeed"
 import { useActivitySheets } from "@/components/features/friends-activity/useActivitySheets"
 
+import type { JSX } from "react"
+import type { ListRenderItemInfo } from "react-native"
 import type { FriendActivity } from "@/types/models"
 
 export default function FriendsActivityScreen() {
@@ -36,10 +36,12 @@ export default function FriendsActivityScreen() {
         )
     }
 
-    return <FriendsActivityFeed onRequireLogin = {requireLogin} />
+    return (
+        <FriendsActivityFeed onRequireLogin = {requireLogin} />
+    )
 }
 
-// Function For Render The Feed (Mounted Only When Logged In, Because The Server Needs The Login)
+// Function For Render The Feed
 function FriendsActivityFeed({ onRequireLogin }:{ onRequireLogin:() => void }) {
     const { t } = useTranslation() // Initializes The Translations
 
@@ -59,7 +61,7 @@ function FriendsActivityFeed({ onRequireLogin }:{ onRequireLogin:() => void }) {
     ), [sheets.handleActivityChange, sheets.openComments, sheets.openMenu, sheets.openUsersWhoLikedActivity, onRequireLogin])
 
     // Function For Render The Content When There Are No Activities
-    const renderEmpty = () => {
+    const renderEmpty = ():JSX.Element => {
         if(feed.is_loading) {
             return (
                 <View style = {styles.skeletons}>
@@ -74,7 +76,11 @@ function FriendsActivityFeed({ onRequireLogin }:{ onRequireLogin:() => void }) {
             )
         }
 
-        if(feed.error) return <ErrorState error = {feed.error} onRetry = {feed.refresh} />
+        if(feed.error) {
+            return (
+                <ErrorState error = {feed.error} onRetry = {feed.refresh} />
+            )
+        }
 
         return (
             <EmptyState
@@ -87,7 +93,7 @@ function FriendsActivityFeed({ onRequireLogin }:{ onRequireLogin:() => void }) {
     }
 
     // Function For Render The End Of The Feed
-    const renderFooter = () => (
+    const renderFooter = ():JSX.Element => (
         <View style = {styles.footer}>
             {feed.is_loading_more ? (
                 <ActivityIndicator color = {colors.spinner} />
@@ -116,17 +122,23 @@ function FriendsActivityFeed({ onRequireLogin }:{ onRequireLogin:() => void }) {
             <Screen
                 is_scrollable = {false}
                 is_padded = {false}
-                header = {<Header
-                    title = {t("Aktivita priateľov")}
-                    has_back_button
-                    right = {<IconButton
-                        icon = "plus"
-                        accessibility_label = {t("Začať tréning")}
-                        onPress = {() => router.push("/activity")} // Activities Are Shared Only After A Finished Workout
-                        variant = "soft"
-                        size = {38}
-                    />}
-                />}
+
+                header = {
+                    <Header
+                        title = {t("Aktivita priateľov")}
+                        has_back_button
+
+                        right = {
+                            <IconButton
+                                icon = "plus"
+                                accessibility_label = {t("Začať tréning")}
+                                onPress = {() => router.push("/activity")}
+                                variant = "soft"
+                                size = {38}
+                            />
+                        }
+                    />
+                }
             >
                 <FlatList
                     data = {feed.activities}
@@ -135,7 +147,7 @@ function FriendsActivityFeed({ onRequireLogin }:{ onRequireLogin:() => void }) {
                     ListEmptyComponent = {renderEmpty}
                     ListFooterComponent = {feed.activities.length > 0 ? renderFooter : undefined}
                     onEndReached = {() => { feed.loadMore() }}
-                    onEndReachedThreshold = {1.5} // Starts Loading About 1.5 Screens Early, So The Spinner Rarely Shows
+                    onEndReachedThreshold = {1.5}
                     refreshControl = {<ThemedRefreshControl refreshing = {feed.is_refreshing} onRefresh = {feed.refresh} />}
                     showsVerticalScrollIndicator = {false}
                     contentContainerStyle = {styles.list_content}
@@ -167,7 +179,7 @@ const styles = StyleSheet.create({
     },
 
     footer: {
-        height: 80, // Fixed, So The List Height Doesn't Change When The Spinner Appears Or Hides
+        height: 80,
         alignItems: "center",
         justifyContent: "center",
     },

@@ -1,7 +1,5 @@
-// Login And Registration In One Sheet
-
-import { useRef, useState, ComponentRef } from "react"
-import { Pressable, StyleSheet, TextInput, View } from "react-native"
+import { useRef, useState } from "react"
+import { Pressable, StyleSheet, View } from "react-native"
 import { router } from "expo-router"
 import * as Clipboard from "expo-clipboard"
 import { AsYouType, isValidPhoneNumber, parsePhoneNumberFromString } from "libphonenumber-js"
@@ -14,9 +12,13 @@ import { login, register, requestPasswordResetCode, toServerLanguage } from "@/l
 import { generateKey } from "@/utils/generateKey"
 import { useLoggedInUser } from "@/contexts/LoggedInUserContext"
 import { openLegalPage } from "@/lib/legal"
-
-import type { LoggedInUser } from "@/types/models"
 import { SocialAuthButtons } from "./SocialAuthButtons"
+
+import type { ComponentRef, RefObject } from "react"
+import type { TextInput, TextInputInstance } from "react-native"
+import type { LoggedInUser } from "@/types/models"
+import type { ApiEnvelope, ApiResult } from "@/types/api"
+import type { LoginResponse } from "@/lib/api/endpoints/auth"
 
 export type AuthForm = "login_form"|"registration_form"
 
@@ -28,11 +30,22 @@ interface AuthSheetProps {
 
 type InputRef = ComponentRef<typeof TextInput>
 
-const MIN_PASSWORD_LENGTH:number = 8 // Same As The Server
-const EMAIL_PATTERN:RegExp = /^[^\s@]+@[^\s@]+\.[^\s@]+$/ // Defines The Email Pattern
+const MIN_PASSWORD_LENGTH:number = 8 // Defines The Minimum Password Length
+const EMAIL_PATTERN:RegExp = /^[^\s@]+@[^\s@]+\.[^\s@]+$/ // Defines The E-mail Pattern
 
-// Phone Prefixes That Decide The Language Of The Confirmation E-mail (Same Mapping As Before)
-const PHONE_LANGUAGES:[string, string][] = [["+421", "sk"], ["+420", "cs"], ["+44", "en"], ["+1", "en"], ["+34", "es"], ["+33", "fr"], ["+380", "uk"], ["+7", "ru"], ["+55", "pt-br"], ["+86", "zh-hans"]] // Defines The Phone Languages
+// Defines The Phone Languages
+const PHONE_LANGUAGES:[string, string][] = [
+    ["+421", "sk"], 
+    ["+420", "cs"], 
+    ["+44", "en"], 
+    ["+1", "en"], 
+    ["+34", "es"], 
+    ["+33", "fr"], 
+    ["+380", "uk"], 
+    ["+7", "ru"], 
+    ["+55", "pt-br"], 
+    ["+86", "zh-hans"]
+]
 
 // Function For Get The Flag Emoji Of A Country Code
 const getFlagEmoji = (country_code:string):string => {
@@ -48,35 +61,36 @@ interface RegistrationErrors {
     age_confirmation?:string
 }
 
-export default function AuthSheet({ active_form, onActiveFormChange, onUserLogin }:AuthSheetProps) {
+export default function AuthSheet({ 
+    active_form, 
+    onActiveFormChange, 
+    onUserLogin 
+}:AuthSheetProps) {
     const { t, i18n } = useTranslation() // Initializes The Translations
-    const { refreshLoggedInUser } = useLoggedInUser() // Gets The Function For Reload The Logged In User
+    const { refreshLoggedInUser } = useLoggedInUser() // Gets The Function For Refresh The Logged In User
 
-    // Keeps The Last Form While The Sheet Animates Closed (Adjusted During Render)
     const [shown_form, setShownForm] = useState<AuthForm>(active_form ?? "login_form") // Stores The Shown Form
     if(active_form !== null && active_form !== shown_form) setShownForm(active_form)
 
-    const [is_submitting, setIsSubmitting] = useState<boolean>(false) // Stores The Information If A Request Runs
+    const [is_submitting, setIsSubmitting] = useState<boolean>(false) // Stores The Information If A Request Is Submitting
     const [form_error, setFormError] = useState<string|null>(null) // Stores The Error Of The Whole Form
 
-    // Login
-    const [identifier, setIdentifier] = useState<string>("") // Stores The Username Or E-mail
+    const [identifier, setIdentifier] = useState<string>("") // Stores The Identifier (Username Or E-mail)
     const [password, setPassword] = useState<string>("") // Stores The Password
-    const [is_sending_reset_code, setIsSendingResetCode] = useState<boolean>(false) // Stores The Information If The Reset Code Is Being Sent
-    const password_input = useRef<InputRef>(null) // Moves Focus From The Identifier To The Password
+    const [is_sending_password_reset_code, setIsSendingPasswordResetCode] = useState<boolean>(false) // Stores The Information If The Password Reset Code Is Being Sent
+    const password_input:RefObject<TextInputInstance|null> = useRef<InputRef>(null) // Stores The Password Input Reference
 
-    // Registration
     const [first_name, setFirstName] = useState<string>("") // Stores The First Name
     const [last_name, setLastName] = useState<string>("") // Stores The Last Name
     const [username, setUsername] = useState<string>("") // Stores The Username
-    const [email_address, setEmailAddress] = useState<string>("") // Stores The Email Address
+    const [email_address, setEmailAddress] = useState<string>("") // Stores The E-mail Address
     const [phone_number, setPhoneNumber] = useState<string>("") // Stores The Phone Number
     const [new_password, setNewPassword] = useState<string>("") // Stores The New Password
     const [password_check, setPasswordCheck] = useState<string>("") // Stores The Password Check
-    const [generated_password, setGeneratedPassword] = useState<string|null>(null) // Stores The Generated Password (Shown So It Can Be Saved)
+    const [generated_password, setGeneratedPassword] = useState<string|null>(null) // Stores The Generated Password
     const [is_age_confirmed, setIsAgeConfirmed] = useState<boolean>(false) // Stores The Confirmation That The User Is At Least 13 Years Old
     const [registration_errors, setRegistrationErrors] = useState<RegistrationErrors>({}) // Stores The Registration Errors
-    const [registered_email, setRegisteredEmail] = useState<string|null>(null) // Stores The Registered Email (Shows The "Confirm Your E-mail" State)
+    const [registered_email, setRegisteredEmail] = useState<string|null>(null) // Stores The Registered E-mail
 
     const is_login:boolean = shown_form === "login_form" // Stores The Information If The Login Form Is Shown
 
@@ -94,88 +108,84 @@ export default function AuthSheet({ active_form, onActiveFormChange, onUserLogin
         onActiveFormChange(null)
     }
 
-    // ---------- Login ----------
-
-    // Function For Log In
+    // Function For Handle Log In
     const handleLogin = async ():Promise<void> => {
         if(!identifier.trim() || !password) {
             setFormError(t("Vyplnte všetky potrebné údaje pre prihlásenie.")) // Sets The Form Error
             return
         }
 
-        setIsSubmitting(true) // Sets The Submitting State
+        setIsSubmitting(true) // Sets The Information That The Request Is Submitting
         setFormError(null) // Sets The Form Error
 
-        const response = await login(identifier.trim(), password) // Sends The Login Request
+        const login_response:ApiResult<LoginResponse> = await login(identifier.trim(), password) // Sends The Request To The Login API
 
-        if(!response.ok) {
-            setIsSubmitting(false) // Sets The Submitting State
+        if(!login_response.ok) {
+            setIsSubmitting(false) // Sets The Information That The Request Isn't Submitting
             haptics.error()
-            setFormError(response.error.message) // Sets The Form Error
+            setFormError(login_response.error.message) // Sets The Form Error
             return
         }
 
-        const user:LoggedInUser|null = await refreshLoggedInUser() // Loads The Logged In User
-        setIsSubmitting(false) // Sets The Submitting State
+        const logged_in_user:LoggedInUser|null = await refreshLoggedInUser() // Loads The Logged In User
+        setIsSubmitting(false) // Sets The Information That The Request Isn't Submitting
 
-        if(!user) {
+        if(!logged_in_user) {
             setFormError(t("Pri prihlasovaní došlo k chybe.")) // Sets The Form Error
             return
         }
 
         haptics.success()
-        onUserLogin?.(user)
+        onUserLogin?.(logged_in_user)
         setPassword("") // Sets The Password
         onActiveFormChange(null)
     }
 
-    // Function For Finish A Google / Apple Login (SocialAuthButtons Already Saved The Session Tokens)
+    // Function For Handle Google / Apple Login
     const handleSocialLogin = async ():Promise<void> => {
-        setIsSubmitting(true) // Sets The Submitting State
+        setIsSubmitting(true) // Sets The Information That The Request Is Submitting
         setFormError(null) // Sets The Form Error
 
-        const user:LoggedInUser|null = await refreshLoggedInUser() // Loads The Logged In User
-        setIsSubmitting(false) // Sets The Submitting State
+        const logged_in_user:LoggedInUser|null = await refreshLoggedInUser() // Loads The Logged In User
+        setIsSubmitting(false) // Sets The Information That The Request Isn't Submitting
 
-        if(!user) {
+        if(!logged_in_user) {
             haptics.error()
             setFormError(t("Pri prihlasovaní došlo k chybe.")) // Sets The Form Error
             return
         }
 
         haptics.success()
-        onUserLogin?.(user)
+        onUserLogin?.(logged_in_user)
         onActiveFormChange(null)
     }
 
-    // Function For Send The Password Reset Code And Open The Reset Screen
+    // Function For Handle The Forgot Password
     const handleForgotPassword = async ():Promise<void> => {
         if(!identifier.trim()) {
             setFormError(t("Zadajte používateľské meno alebo e-mail.")) // Sets The Form Error
             return
         }
 
-        setIsSendingResetCode(true) // Sets The Sending Reset Code State
+        setIsSendingPasswordResetCode(true) // Sets The Information That The Password Reset Code Is Being Sent
         setFormError(null) // Sets The Form Error
 
         const response = await requestPasswordResetCode(identifier.trim()) // Sends The Request
-        setIsSendingResetCode(false) // Sets The Sending Reset Code State
+        setIsSendingPasswordResetCode(false) // Sets The Sending Reset Code State
 
         if(!response.ok) {
             setFormError(response.error.message) // Sets The Form Error
             return
         }
 
-        await setStoredString("identifier", identifier.trim())
-        await setStoredString("password_reset_start_time", JSON.stringify(Date.now()))
+        await setStoredString("identifier", identifier.trim()) // Stores The Identifier To The Storage
+        await setStoredString("password_reset_start_time", JSON.stringify(Date.now())) // Stores The Password Reset Start Time To The Storage
 
         onActiveFormChange(null)
-        router.push("/password-reset")
+        router.push("/password-reset") // Redirects To The Password Reset Page
     }
 
-    // ---------- Registration ----------
-
-    const phone_country:string|undefined = parsePhoneNumberFromString(phone_number)?.country // Gets The Country Of The Phone Number
+    const phone_country:string|undefined = parsePhoneNumberFromString(phone_number)?.country // Gets The Phone Country
 
     // Function For Validate The Registration Form
     const validateRegistration = ():RegistrationErrors => {
@@ -191,9 +201,10 @@ export default function AuthSheet({ active_form, onActiveFormChange, onUserLogin
         return errors
     }
 
-    // Function For Register
+    // Function For Handle Registration
     const handleRegistration = async ():Promise<void> => {
         const errors:RegistrationErrors = validateRegistration() // Validates The Form
+
         setRegistrationErrors(errors) // Sets The Registration Errors
         setFormError(null) // Sets The Form Error
 
@@ -202,12 +213,12 @@ export default function AuthSheet({ active_form, onActiveFormChange, onUserLogin
             return
         }
 
-        const phone_language:string|undefined = PHONE_LANGUAGES.find(([prefix]) => phone_number.startsWith(prefix))?.[1] // Gets The Language By The Phone Prefix
+        const phone_language:string|undefined = PHONE_LANGUAGES.find(([prefix]) => phone_number.startsWith(prefix))?.[1] // Gets The Phone Language
 
-        setIsSubmitting(true) // Sets The Submitting State
+        setIsSubmitting(true) // Sets The Information That The Request Is Submitting
 
-        // Gets The Response
-        const response = await register({
+        // Sends The Request To The Register API
+        const register_response:ApiResult<ApiEnvelope> = await register({
             first_name: first_name.trim(),
             last_name: last_name.trim(),
             username: username.trim(),
@@ -216,44 +227,42 @@ export default function AuthSheet({ active_form, onActiveFormChange, onUserLogin
             password: new_password,
             password_check,
             language: phone_language ?? toServerLanguage(i18n.language),
-            age_confirmation: is_age_confirmed,
+            age_confirmation: is_age_confirmed
         })
 
-        setIsSubmitting(false) // Sets The Submitting State
+        setIsSubmitting(false) // Sets The Information That The Request Isn't Submitting
 
-        // The Form Keeps Everything The User Typed When Registration Fails
-        if(!response.ok) {
+        if(!register_response.ok) {
             haptics.error()
-            setFormError(response.error.message) // Sets The Form Error
+            setFormError(register_response.error.message) // Sets The Form Error
             return
         }
 
         haptics.success()
-        setRegisteredEmail(email_address.trim()) // Sets The Registered Email
+        setRegisteredEmail(email_address.trim()) // Sets The Registered E-mail
         setIdentifier(username.trim()) // Sets The Identifier
         setNewPassword("") // Sets The New Password
         setPasswordCheck("") // Sets The Password Check
-        setIsAgeConfirmed(false) // Sets The Age Confirmed State
+        setIsAgeConfirmed(false) // Sets The Confirmation That The User Is At Least 13 Years Old
         setGeneratedPassword(null) // Sets The Generated Password
     }
 
-    // Function For Generate A Strong Password (Fills Both Fields And Shows It So It Can Be Saved)
+    // Function For Generate A Strong Password
     const generatePassword = ():void => {
-        const generated:string = generateKey(16) // Generates The Password
-        setNewPassword(generated) // Sets The New Password
-        setPasswordCheck(generated) // Sets The Password Check
-        setGeneratedPassword(generated) // Sets The Generated Password
+        const generated_password:string = generateKey(16) // Generates The Password
+
+        setNewPassword(generated_password) // Sets The New Password
+        setPasswordCheck(generated_password) // Sets The Password Check
+        setGeneratedPassword(generated_password) // Sets The Generated Password
         setRegistrationErrors((previous:RegistrationErrors) => ({ ...previous, password: undefined, password_check: undefined })) // Sets The Registration Errors
         haptics.selection()
     }
 
-    // Function For Go From The Confirmation State To Login
+    // Function For Go To Login
     const goToLogin = ():void => {
-        setRegisteredEmail(null) // Sets The Registered Email
-        switchForm("login_form")
+        setRegisteredEmail(null) // Sets The Registered E-mail
+        switchForm("login_form") // Switches To The Login Form
     }
-
-    // ---------- Rendering ----------
 
     const title:string = registered_email && !is_login ? t("Potvrďte svoj e-mail") : is_login ? t("Vitajte späť") : t("Vytvoriť účet") // Gets The Title
     const subtitle:string|undefined = registered_email && !is_login ? undefined : is_login ? t("Prihláste sa do svojho účtu Wesiq") : t("Pridajte sa ku komunite Wesiq") // Gets The Subtitle
@@ -279,6 +288,7 @@ export default function AuthSheet({ active_form, onActiveFormChange, onUserLogin
                             size = {14}
                             color = "danger"
                         />
+
                         <Text
                             variant = "callout"
                             color = "danger"
@@ -291,7 +301,7 @@ export default function AuthSheet({ active_form, onActiveFormChange, onUserLogin
                 </Card>
             )}
 
-            {is_login ? renderLogin() : registered_email ? renderRegistered() : renderRegistration()}
+            {is_login ? renderLogin() : registered_email ? renderRegistrationConfirmation() : renderRegistration()}
         </Sheet>
     )
 
@@ -334,13 +344,13 @@ export default function AuthSheet({ active_form, onActiveFormChange, onUserLogin
 
                     <Pressable
                         onPress = {handleForgotPassword}
-                        disabled = {is_sending_reset_code}
+                        disabled = {is_sending_password_reset_code}
                         accessibilityRole = "button"
                         accessibilityHint = {t("Pošle kód na obnovenie hesla na váš e-mail")}
                         hitSlop = {8}
                         style = {styles.link}
                     >
-                        <Text variant = "label" color = "primary_text">{is_sending_reset_code ? t("Odosiela sa...") : t("Zabudli ste heslo?")}</Text>
+                        <Text variant = "label" color = "primary_text">{is_sending_password_reset_code ? t("Odosiela sa...") : t("Zabudli ste heslo?")}</Text>
                     </Pressable>
                 </View>
             </>
@@ -362,6 +372,7 @@ export default function AuthSheet({ active_form, onActiveFormChange, onUserLogin
                         maxLength = {50}
                         container_style = {styles.flex}
                     />
+
                     <TextField
                         label = {t("Priezvisko")}
                         placeholder = {t("Vaše priezvisko")}
@@ -423,10 +434,12 @@ export default function AuthSheet({ active_form, onActiveFormChange, onUserLogin
                     placeholder = {t("Aspoň {{count}} znakov", { count: MIN_PASSWORD_LENGTH })}
                     icon = "lock"
                     value = {new_password}
+
                     onChangeText = {(text:string) => {
                         setNewPassword(text) // Sets The New Password
                         setGeneratedPassword(null) // Sets The Generated Password
                     }}
+
                     is_password
                     autoCapitalize = "none"
                     autoComplete = "new-password"
@@ -457,6 +470,7 @@ export default function AuthSheet({ active_form, onActiveFormChange, onUserLogin
                         <View style = {styles.row}>
                             <View style = {styles.flex}>
                                 <Text variant = "caption" color = "text_secondary">{t("Vygenerované heslo - uložte si ho")}</Text>
+
                                 <Text
                                     variant = "body_strong"
                                     selectable
@@ -487,14 +501,14 @@ export default function AuthSheet({ active_form, onActiveFormChange, onUserLogin
         )
     }
 
-    // Function For Render The Required Minimum Age Confirmation (The Privacy Policy Sets The Minimum Age To 13)
+    // Function For Render The Age Confirmation
     function renderAgeConfirmation() {
         const label:string = t("Potvrdzujem, že mám aspoň 13 rokov.") // Gets The Label
 
         // Function For Toggle
         const toggle = ():void => {
             haptics.selection()
-            setIsAgeConfirmed(!is_age_confirmed) // Sets The Age Confirmed State
+            setIsAgeConfirmed(!is_age_confirmed) // Sets The Confirmation That The User Is At Least 13 Years Old
             setRegistrationErrors((previous:RegistrationErrors) => ({ ...previous, age_confirmation: undefined })) // Sets The Registration Errors
         }
 
@@ -515,6 +529,7 @@ export default function AuthSheet({ active_form, onActiveFormChange, onUserLogin
                         size = {20}
                         color = {registration_errors.age_confirmation ? "danger" : is_age_confirmed ? "primary" : "text_muted"}
                     />
+
                     <Text
                         variant = "callout"
                         color = "text_secondary"
@@ -531,6 +546,7 @@ export default function AuthSheet({ active_form, onActiveFormChange, onUserLogin
                             size = {12}
                             color = "danger"
                         />
+
                         <Text
                             variant = "caption"
                             color = "danger"
@@ -544,8 +560,8 @@ export default function AuthSheet({ active_form, onActiveFormChange, onUserLogin
         )
     }
 
-    // Function For Render The "Confirm Your E-mail" State
-    function renderRegistered() {
+    // Function For Render The Registration Confirmation
+    function renderRegistrationConfirmation() {
         return (
             <View style = {styles.registered}>
                 <View style = {styles.registered_icon}>
@@ -563,7 +579,9 @@ export default function AuthSheet({ active_form, onActiveFormChange, onUserLogin
                 >
                     {t("Poslali sme odkaz na potvrdenie na adresu")}
                 </Text>
+
                 <Text variant = "body_strong" align = "center">{registered_email}</Text>
+                
                 <Text
                     variant = "caption"
                     color = "text_muted"
@@ -575,8 +593,8 @@ export default function AuthSheet({ active_form, onActiveFormChange, onUserLogin
         )
     }
 
-    // Function For Render The Privacy Policy Notice (The Part Wrapped In <link></link> Opens The Privacy Policy)
-    function renderPrivacyNotice() {
+    // Function For Render The Privacy Policy Notice
+    function renderPrivacyPolicyNotice() {
         const notice:string = is_login ? t("Prihlásením súhlasíte so <link>zásadami ochrany osobných údajov</link>.") : t("Vytvorením účtu súhlasíte so <link>zásadami ochrany osobných údajov</link>.") // Gets The Notice
         const [before = "", link = "", after = ""] = notice.split(/<link>|<\/link>/) // Splits The Sentence Around The Link
 
@@ -587,6 +605,7 @@ export default function AuthSheet({ active_form, onActiveFormChange, onUserLogin
                 align = "center"
             >
                 {before}
+
                 <Text
                     variant = "caption"
                     color = "primary_text"
@@ -596,6 +615,7 @@ export default function AuthSheet({ active_form, onActiveFormChange, onUserLogin
                 >
                     {link}
                 </Text>
+
                 {after}
             </Text>
         )
@@ -624,7 +644,7 @@ export default function AuthSheet({ active_form, onActiveFormChange, onUserLogin
 
                 {is_login && (<SocialAuthButtons onLoginSuccess = {handleSocialLogin} />)}
                     
-                {renderPrivacyNotice()}
+                {renderPrivacyPolicyNotice()}
 
                 <View style = {styles.switch_row}>
                     <Text variant = "callout" color = "text_secondary">{is_login ? t("Ešte nemáte účet?") : t("Už máte účet?")}</Text>

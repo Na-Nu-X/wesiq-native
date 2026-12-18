@@ -5,7 +5,6 @@ import i18n from "@/lib/i18n"
 import { buildApiUrl } from "@/lib/api/client"
 import { isApiEnvelope, isRecord } from "@/lib/api/guards"
 import { endSession, getAccessToken, recoverFromUnauthorized } from "@/lib/api/session"
-import { IS_MOCK_MODE } from "@/lib/api/mocks/install"
 
 import type { ApiEnvelope, ApiResult } from "@/types/api"
 
@@ -38,8 +37,6 @@ interface UploadOptions {
 
 // Function For Upload FormData With Progress
 export const uploadWithProgress = async <T extends ApiEnvelope>(path:string, form_data:FormData, { onProgress, signal }:UploadOptions, is_retry:boolean = false):Promise<ApiResult<T>> => {
-    if(IS_MOCK_MODE) return simulateUpload<T>(onProgress, signal)
-
     const user_token:string|null = await getAccessToken() // Gets The User Token (Refreshed When It's About To Expire)
 
     return new Promise<ApiResult<T>>((resolve) => {
@@ -108,29 +105,5 @@ export const uploadWithProgress = async <T extends ApiEnvelope>(path:string, for
         xhr.setRequestHeader("Accept", "application/json")
         if(user_token) xhr.setRequestHeader("Authorization", `Bearer ${user_token}`)
         xhr.send(form_data)
-    })
-}
-
-// Function For Simulate An Upload In Mock Mode (Development Only)
-const simulateUpload = <T extends ApiEnvelope>(onProgress:(progress:number) => void, signal?:AbortSignal):Promise<ApiResult<T>> => {
-    return new Promise((resolve) => {
-        let progress:number = 0 // Gets The Progress
-
-        // Gets The Interval
-        const interval:ReturnType<typeof setInterval> = setInterval(() => {
-            if(signal?.aborted) {
-                clearInterval(interval)
-                resolve({ ok: false, error: { kind: "aborted", status: null, message: i18n.t("Požiadavka bola zrušená.") } })
-                return
-            }
-
-            progress = Math.min(100, progress + 8)
-            onProgress(progress)
-
-            if(progress >= 100) {
-                clearInterval(interval)
-                resolve({ ok: true, data: { success: true, message: "OK (mock)", compress_tasks: [] } as unknown as T, message: "OK (mock)", status: 201 })
-            }
-        }, 120)
     })
 }

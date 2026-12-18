@@ -1,7 +1,5 @@
-// Share A Post: Send It To People You Follow In Chat, Copy The Link, Or Use The System Share Menu
-
 import { useState } from "react"
-import { FlatList, ListRenderItemInfo, Share, StyleSheet, View } from "react-native"
+import { FlatList, Share, StyleSheet, View } from "react-native"
 import * as Clipboard from "expo-clipboard"
 import { useTranslation } from "react-i18next"
 import { Button, Card, Divider, EmptyState, ErrorState, Icon, Sheet, Text, TextField, UserRow, UserRowSkeleton } from "@/components/ui"
@@ -9,14 +7,18 @@ import { colors, radii, spacing } from "@/theme"
 import { DOMAIN } from "@/constants/general"
 import { haptics } from "@/lib/haptics"
 import { showAlert } from "@/lib/alert"
-import { sharePostToChat, ShareResult } from "@/lib/chat"
+import { sharePostToChat } from "@/lib/chat"
 import { apiGet } from "@/lib/api/client"
 import { envelopeWith, isArrayOf, isUserSummaryLike } from "@/lib/api/guards"
 import { useApiQuery } from "@/hooks/useApiQuery"
 import { useLoggedInUser } from "@/contexts/LoggedInUserContext"
 import { formatUsername } from "@/lib/format"
 
+import type { ListRenderItemInfo } from "react-native"
+import type { ShareResult } from "@/lib/chat"
 import type { PostId, UserSummary } from "@/types/models"
+import type { ApiEnvelope, ApiResult } from "@/types/api"
+import type { JSX } from "react"
 
 export interface SharedPostInfo {
     id:PostId,
@@ -24,7 +26,7 @@ export interface SharedPostInfo {
 }
 
 interface SharePostSheetProps {
-    post:SharedPostInfo|null, // Null = Closed
+    post:SharedPostInfo|null,
     onClose:() => void
 }
 
@@ -35,58 +37,59 @@ const isFriendsResponse = envelopeWith<{ following:UserSummary[] }>({
     following: (value:unknown):value is UserSummary[] => isArrayOf(value, isUserSummaryLike),
 })
 
-// Function For Get The Public Link Of A Post
-export const getPostLink = (post_id:PostId):string => `${DOMAIN}/sk/prispevok/${encodeURIComponent(post_id)}`
+export const getPostLink = (post_id:PostId):string => `${DOMAIN}/sk/prispevok/${encodeURIComponent(post_id)}` // Function For Get The Post Link
 
 const SEARCH_THRESHOLD:number = 8 // Defines The Search Threshold
 
 export default function SharePostSheet({ post, onClose }:SharePostSheetProps) {
     const { t } = useTranslation() // Initializes The Translations
     const { logged_in_user } = useLoggedInUser() // Gets The Logged In User
-    const [send_states, setSendStates] = useState<Record<number, SendState>>({}) // Stores The Send State Per Person
+
+    const [send_states, setSendStates] = useState<Record<number, SendState>>({}) // Stores The Send States (Per User)
     const [search_query, setSearchQuery] = useState<string>("") // Stores The Search Query
     const [is_link_copied, setIsLinkCopied] = useState<boolean>(false) // Stores The Information If The Link Was Copied
 
-    // Keeps The Last Post While The Sheet Animates Closed (Adjusted During Render) And Resets State For A New Post
     const [shown_post, setShownPost] = useState<SharedPostInfo|null>(post) // Stores The Shown Post
 
     if(post && post.id !== shown_post?.id) {
         setShownPost(post) // Sets The Shown Post
         setSendStates({}) // Sets The Send States
         setSearchQuery("") // Sets The Search Query
-        setIsLinkCopied(false) // Sets The Link Copied State
+        setIsLinkCopied(false) // Sets The Information That The Link Wasn't Copied
     }
 
-    // Loads The People The User Follows (Only While The Sheet Is Open)
+    // Loads Friends (The People The User Follows)
     const { state: friends_state, refetch } = useApiQuery(
         "share_post_friends",
+
         async (signal:AbortSignal) => {
-            const response = await apiGet("get-friends/", { signal, guard: isFriendsResponse }) // Gets The Response
-            return response.ok ? { ...response, data: response.data.following } : response
+            const loaded_friends_response:ApiResult<ApiEnvelope & {following: UserSummary[]}> = await apiGet("get-friends/", { signal, guard: isFriendsResponse }) // Sends The Request To The Get Friends API
+            return loaded_friends_response.ok ? { ...loaded_friends_response, data: loaded_friends_response.data.following } : loaded_friends_response
         },
+
         { is_enabled: post !== null && logged_in_user !== null }
     )
 
     if(!shown_post) return null
 
-    const link:string = getPostLink(shown_post.id) // Gets The Link
-    const normalized_query:string = search_query.trim().toLowerCase() // Gets The Query
+    const link:string = getPostLink(shown_post.id) // Gets The Post Link
+    const normalized_query:string = search_query.trim().toLowerCase() // Gets The Normalized Query
     const friends:UserSummary[] = (friends_state.data ?? []).filter((friend:UserSummary) => friend.username.toLowerCase().includes(normalized_query)) // Gets The Filtered Friends
 
-    // Function For Send The Post To One Person
+    // Function For Send The Post To One User
     const sendTo = async (friend:UserSummary):Promise<void> => {
         if(!logged_in_user || send_states[friend.id] === "sending" || send_states[friend.id] === "sent") return
 
         setSendStates((previous) => ({ ...previous, [friend.id]: "sending" })) // Sets The Send States
-        const result:ShareResult = await sharePostToChat(shown_post.id, friend.username, logged_in_user.id) // Sends The Post
+        const shared_post:ShareResult = await sharePostToChat(shown_post.id, friend.username, logged_in_user.id) // Sends The Post
 
-        setSendStates((previous) => ({ ...previous, [friend.id]: result.ok ? "sent" : "failed" })) // Sets The Send States
+        setSendStates((previous) => ({ ...previous, [friend.id]: shared_post.ok ? "sent" : "failed" })) // Sets The Send States
 
-        if(result.ok) haptics.success()
+        if(shared_post.ok) haptics.success()
 
         else {
             haptics.error()
-            showAlert(t("Chyba"), result.message)
+            showAlert(t("Chyba"), shared_post.message) // Shows The Alert
         }
     }
 
@@ -95,15 +98,15 @@ export default function SharePostSheet({ post, onClose }:SharePostSheetProps) {
         try {
             await Clipboard.setStringAsync(link)
             haptics.success()
-            setIsLinkCopied(true) // Sets The Link Copied State
+            setIsLinkCopied(true) // Sets The Information That The Link Was Copied
         }
 
         catch {
-            showAlert(t("Chyba"), t("Odkaz sa nepodarilo skopírovať."))
+            showAlert(t("Chyba"), t("Odkaz sa nepodarilo skopírovať.")) // Shows The Alert
         }
     }
 
-    // Function For Open The System Share Menu (Falls Back To Copying On Browsers Without Web Share)
+    // Function For Share Elsewhere (Opens The System Share Menu)
     const shareElsewhere = async ():Promise<void> => {
         const title:string = `Wesiq - ${t("Príspevok užívateľa")} ${shown_post.author_username}` // Gets The Title
 
@@ -112,7 +115,7 @@ export default function SharePostSheet({ post, onClose }:SharePostSheetProps) {
         }
 
         catch {
-            await copyLink()
+            await copyLink() // Copies The Link
         }
     }
 
@@ -132,6 +135,7 @@ export default function SharePostSheet({ post, onClose }:SharePostSheetProps) {
                 />
             )
         }
+
         if(state === "failed") {
             return (
                 <Button
@@ -142,6 +146,7 @@ export default function SharePostSheet({ post, onClose }:SharePostSheetProps) {
                 />
             )
         }
+
         return (
             <Button
                 label = {t("Odoslať")}
@@ -152,9 +157,18 @@ export default function SharePostSheet({ post, onClose }:SharePostSheetProps) {
         )
     }
 
-    // Function For Render The People List Content When It Has No Rows
-    const renderEmpty = () => {
-        if(friends_state.status === "loading") return <View>{[0, 1, 2].map((index:number) => <UserRowSkeleton key = {index} />)}</View>
+    // Function For Render The Empty People List Content
+    const renderEmpty = ():JSX.Element => {
+        if(friends_state.status === "loading") {
+            return (
+                <View>
+                    {[0, 1, 2].map((index:number) => 
+                        <UserRowSkeleton key = {index} />
+                    )}
+                </View>
+            )
+        }
+
         if(friends_state.status === "error") {
             return (
                 <ErrorState
@@ -164,6 +178,7 @@ export default function SharePostSheet({ post, onClose }:SharePostSheetProps) {
                 />
             )
         }
+
         if(normalized_query) {
             return (
                 <EmptyState
@@ -173,6 +188,7 @@ export default function SharePostSheet({ post, onClose }:SharePostSheetProps) {
                 />
             )
         }
+
         return (
             <EmptyState
                 icon = "user-plus"

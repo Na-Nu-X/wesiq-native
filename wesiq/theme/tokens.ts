@@ -1,6 +1,8 @@
 // Design Tokens (The App Uses Only The Dark Theme)
 
-import { Platform, ViewStyle } from "react-native"
+import { Platform } from "react-native"
+
+import type { ViewStyle } from "react-native"
 
 // Raw Palette (Use The Semantic "colors" Below In Components)
 const palette = {

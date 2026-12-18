@@ -1,4 +1,4 @@
-// Tiny Typed App Events (For Screens That Stay Mounted, E.g. Tabs, And Must Reload When Data Changes Elsewhere)
+// Tiny Typed App Events (For Screens That Stay Mounted, For Example Tabs, And Must Reload When Data Changes Elsewhere)
 
 type EventMap = {
     training_plans_changed:void,

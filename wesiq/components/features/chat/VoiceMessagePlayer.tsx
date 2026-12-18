@@ -4,11 +4,12 @@ import { useTranslation } from "react-i18next"
 import { Icon, Text } from "@/components/ui"
 import { colors, radii, spacing } from "@/theme"
 import { getMediaUrl } from "@/lib/media"
-import { AudioPlayer, AudioStatus, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio"
+import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio"
 import { getFormattedTime } from "@/utils/time"
 import { WAVEFORM_BARS } from "./Composer"
 import { fitWaveformToBars } from "@/lib/chat"
 
+import type { AudioPlayer, AudioStatus } from "expo-audio"
 import type { VoiceMessage } from "@/types/models"
 
 interface ActiveAudioEngineProps {
@@ -42,7 +43,7 @@ function ActiveAudioEngine({ uri, is_paused, seek_to_seconds, onProgress, onFini
         return () => { is_mounted = false }
     }, [audio_player])
 
-    // Initializes The Pause Or Play When The Paused State Changes
+    // Initializes The Pause Or Play
     useEffect(() => {
         if(is_paused) audio_player.pause() // Pauses The Voice Message
         else audio_player.play() // Plays The Voice Message
@@ -50,15 +51,15 @@ function ActiveAudioEngine({ uri, is_paused, seek_to_seconds, onProgress, onFini
 
     // Initializes The Seek When A New Position Is Requested
     useEffect(() => {
-        if(seek_to_seconds !== null) audio_player.seekTo(seek_to_seconds)
+        if(seek_to_seconds !== null) audio_player.seekTo(seek_to_seconds) // Seeks To The Selected Position
     }, [seek_to_seconds, audio_player])
 
-    // Initializes The Progress Report (And Rewinds When The Voice Message Finishes)
+    // Initializes The Progress
     useEffect(() => {
         onProgress(status.currentTime ?? 0, status.duration ?? 0)
 
         if(status.didJustFinish) {
-            audio_player.seekTo(0)
+            audio_player.seekTo(0) // Seeks To The Beginning
             onFinish()
         }
     }, [status.currentTime, status.duration, status.didJustFinish, onProgress, onFinish, audio_player])
@@ -76,9 +77,9 @@ interface VoiceMessagePlayerProps {
 export default function VoiceMessagePlayer({ voice_message, is_own, is_active, onToggle }:VoiceMessagePlayerProps) {
     const { t } = useTranslation() // Initializes The Translations
 
-    const [is_paused, setIsPaused] = useState<boolean>(false) // Stores If It Is Paused
+    const [is_paused, setIsPaused] = useState<boolean>(false) // Stores The Information If The Voice Message Is Paused
     const [current_seconds, setCurrentSeconds] = useState<number>(0) // Stores The Current Seconds
-    const [actual_duration_seconds, setActualDurationSeconds] = useState<number>(0) // Stores The Actual Duration Seconds
+    const [actual_duration_seconds, setActualDurationSeconds] = useState<number>(0) // Stores The Actual Duration In Seconds
     const [seek_to_seconds, setSeekToSeconds] = useState<number|null>(null) // Stores The Seek To Seconds
 
     const audio_url:string|null = getMediaUrl(voice_message.file) // Gets The Audio URL
@@ -86,30 +87,29 @@ export default function VoiceMessagePlayer({ voice_message, is_own, is_active, o
     const progress:number = is_active && total_seconds > 0 ? Math.min(1, Math.max(0, current_seconds / total_seconds)) : 0 // Gets The Progress
     const is_playing:boolean = is_active && !is_paused // Checks If It Is Playing
 
-    // Resets The Playback State When Another Voice Message Starts Playing (Adjusted During Render)
-    const [was_active, setWasActive] = useState<boolean>(is_active) // Stores If It Was Active
+    const [was_active, setWasActive] = useState<boolean>(is_active) // Stores The Information If The Voice Message Was Active
 
     if(was_active !== is_active) {
-        setWasActive(is_active) // Sets The Was Active
+        setWasActive(is_active) // Sets The Information That The Voice Message Was Active
 
         if(!is_active) {
-            setIsPaused(false) // Sets The Paused State
+            setIsPaused(false) // Sets The Information That The Voice Message Isn't Paused
             setCurrentSeconds(0) // Sets The Current Seconds
             setSeekToSeconds(null) // Sets The Seek To Seconds
         }
     }
 
-    // Function For Handle The Press Play Pause
-    const handlePressPlayPause = ():void => {
+    // Function For Handle The Toggle Play Pause
+    const handleTogglePlayPause = ():void => {
         if(!audio_url) return
 
         if(!is_active) {
-            setIsPaused(false) // Sets The Paused State
+            setIsPaused(false) // Sets The Information That The Voice Message Isn't Paused
             onToggle()
             return
         }
 
-        setIsPaused((prev:boolean) => !prev) // Sets The Paused State
+        setIsPaused((previous:boolean) => !previous) // Sets The Information That The Voice Message Is Paused
     }
 
     // Function For Handle The Seek Bar
@@ -122,7 +122,7 @@ export default function VoiceMessagePlayer({ voice_message, is_own, is_active, o
         setCurrentSeconds(target_seconds) // Sets The Current Seconds
 
         if(!is_active) {
-            setIsPaused(false) // Sets The Paused State
+            setIsPaused(false) // Sets The Information That The Voice Message Isn't Paused
             onToggle()
         }
     }
@@ -147,7 +147,7 @@ export default function VoiceMessagePlayer({ voice_message, is_own, is_active, o
             )}
 
             <Pressable
-                onPress = {handlePressPlayPause}
+                onPress = {handleTogglePlayPause}
                 accessibilityRole = "button"
                 accessibilityLabel = {is_playing ? t("Pozastaviť hlasovú správu") : t("Prehrať hlasovú správu")}
                 style = {[styles.play_button, is_own ? styles.play_button_own : styles.play_button_other]}
@@ -164,7 +164,7 @@ export default function VoiceMessagePlayer({ voice_message, is_own, is_active, o
             <View style = {styles.voice_message_body}>
                 <View style = {styles.waveform}>
                     {bars.map((value:number, index:number) => {
-                        const is_filled:boolean = progress > 0 && ((index + 0.5) / bars.length) <= progress // Bars Behind The Playback Position
+                        const is_filled:boolean = progress > 0 && ((index + 0.5) / bars.length) <= progress // Checks If The Bar Is Filled (Bars Behind The Playback Position)
 
                         return (
                             <Pressable
@@ -178,6 +178,7 @@ export default function VoiceMessagePlayer({ voice_message, is_own, is_active, o
                                     style = {[
                                         styles.bar,
                                         { height: Math.max(4, Math.min(24, value * 24)) },
+
                                         is_own
                                             ? (is_filled ? styles.bar_own_active : styles.bar_own_idle)
                                             : (is_filled ? styles.bar_other_active : styles.bar_other_idle),
@@ -230,7 +231,7 @@ const styles = StyleSheet.create({
     },
 
     play_icon: {
-        marginLeft: 2, // Optically Centers The Play Triangle
+        marginLeft: 2,
     },
 
     voice_message_body: {
@@ -270,7 +271,7 @@ const styles = StyleSheet.create({
     },
 
     bar_other_idle: {
-        backgroundColor: "rgba(129, 144, 181, 0.45)", // "text_muted" At 45%
+        backgroundColor: "rgba(129, 144, 181, 0.45)",
     },
 
     duration: {

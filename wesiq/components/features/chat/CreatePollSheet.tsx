@@ -1,5 +1,3 @@
-// New Group Chat Poll: A Question, 2 - 8 Answers And Whether Members Can Pick More Of Them
-
 import { useState } from "react"
 import { StyleSheet, View } from "react-native"
 import { useTranslation } from "react-i18next"
@@ -7,13 +5,13 @@ import { Button, IconButton, Sheet, Text, TextField, ToggleRow } from "@/compone
 import { spacing } from "@/theme"
 import { haptics } from "@/lib/haptics"
 
-export const MAX_POLL_QUESTION_LENGTH:number = 255 // Mirrors ChatPoll.question max_length
-export const MAX_POLL_OPTION_LENGTH:number = 100 // Mirrors ChatPollOption.text max_length
-export const MIN_POLL_OPTIONS:number = 2 // Same As The Server
-export const MAX_POLL_OPTIONS:number = 8 // Same As The Server
+export const MAX_POLL_QUESTION_LENGTH:number = 255 // Defines The Maximum Poll Question Length
+export const MAX_POLL_OPTION_LENGTH:number = 100 // Defines The Maximum Poll Option Length
+export const MIN_POLL_OPTIONS:number = 2 // Defines The Minimum Poll Options
+export const MAX_POLL_OPTIONS:number = 8 // Defines The Maximum Poll Options
 
 interface PollOptionDraft {
-    key:string, // Keeps Each Input Stable While Options Are Removed
+    key:string,
     text:string
 }
 
@@ -26,30 +24,33 @@ export interface NewPoll {
 interface CreatePollSheetProps {
     visible:boolean,
     onClose:() => void,
-    onCreate:(poll:NewPoll) => boolean // Returns False When The Poll Couldn't Be Sent (Not Connected)
+    onCreate:(poll:NewPoll) => boolean
 }
 
-let option_key_counter:number = 0 // Stores The Last Option Key
+let option_key_counter:number = 0 // Stores The Option Key Counter
 
-// Function For Create An Empty Option
+// Function For Create The Option
 const createOption = ():PollOptionDraft => {
-    option_key_counter += 1
-    return { key: `option_${option_key_counter}`, text: "" }
+    option_key_counter += 1 // Increases The Option Key Counter
+
+    return { 
+        key: `option_${option_key_counter}`, 
+        text: "" 
+    }
 }
 
-// Function For Create The Starting Options (The Minimum Number Of Empty Ones)
-const createStartingOptions = ():PollOptionDraft[] => Array.from({ length: MIN_POLL_OPTIONS }, createOption)
+const createStartingOptions = ():PollOptionDraft[] => Array.from({ length: MIN_POLL_OPTIONS }, createOption) // Function For Create The Starting Options
 
 export default function CreatePollSheet({ visible, onClose, onCreate }:CreatePollSheetProps) {
     const { t } = useTranslation() // Initializes The Translations
 
     const [question, setQuestion] = useState<string>("") // Stores The Question
     const [options, setOptions] = useState<PollOptionDraft[]>(createStartingOptions) // Stores The Options
-    const [allow_multiple, setAllowMultiple] = useState<boolean>(false) // Stores If Members Can Pick More Options
+    const [allow_multiple, setAllowMultiple] = useState<boolean>(false) // Stores The Information If Members Can Pick Multiple Options
 
     const trimmed_question:string = question.trim() // Gets The Trimmed Question
-    const filled_options:string[] = options.map((option:PollOptionDraft) => option.text.trim()).filter((text:string) => text.length > 0) // Gets The Filled Options (Empty Inputs Are Skipped)
-    const has_duplicates:boolean = new Set(filled_options.map((text:string) => text.toLocaleLowerCase())).size !== filled_options.length // Checks If Two Options Are The Same (The Server Refuses Them)
+    const filled_options:string[] = options.map((option:PollOptionDraft) => option.text.trim()).filter((text:string) => text.length > 0) // Gets The Filled Options
+    const has_duplicates:boolean = new Set(filled_options.map((text:string) => text.toLocaleLowerCase())).size !== filled_options.length // Checks If Two Options Are The Same
     const can_add_option:boolean = options.length < MAX_POLL_OPTIONS // Checks If It Can Add Option
     const can_remove_option:boolean = options.length > MIN_POLL_OPTIONS // Checks If It Can Remove Option
     const can_submit:boolean = trimmed_question.length > 0 && filled_options.length >= MIN_POLL_OPTIONS && !has_duplicates // Checks If It Can Submit
@@ -58,31 +59,31 @@ export default function CreatePollSheet({ visible, onClose, onCreate }:CreatePol
     const reset = ():void => {
         setQuestion("") // Sets The Question
         setOptions(createStartingOptions()) // Sets The Options
-        setAllowMultiple(false) // Sets The Allow Multiple
+        setAllowMultiple(false) // Sets The Information That Members Can't Pick Multiple Options
     }
 
-    // Function For Change The Text Of One Option
+    // Function For Change The Option
     const changeOption = (key:string, text:string):void => {
-        setOptions((previous:PollOptionDraft[]) => previous.map((option:PollOptionDraft) => option.key === key ? { ...option, text } : option)) // Sets The Options
+        setOptions((previous_options:PollOptionDraft[]) => previous_options.map((one_option:PollOptionDraft) => one_option.key === key ? { ...one_option, text } : one_option)) // Sets The Options
     }
 
-    // Function For Add An Empty Option
+    // Function For Add The Option
     const addOption = ():void => {
         if(!can_add_option) return
 
         haptics.selection()
-        setOptions((previous:PollOptionDraft[]) => [...previous, createOption()]) // Sets The Options
+        setOptions((previous_options:PollOptionDraft[]) => [...previous_options, createOption()]) // Sets The Options
     }
 
-    // Function For Remove An Option (At Least Two Stay)
+    // Function For Remove The Option
     const removeOption = (key:string):void => {
         if(!can_remove_option) return
 
         haptics.selection()
-        setOptions((previous:PollOptionDraft[]) => previous.filter((option:PollOptionDraft) => option.key !== key)) // Sets The Options
+        setOptions((previous_options:PollOptionDraft[]) => previous_options.filter((one_option:PollOptionDraft) => one_option.key !== key)) // Sets The Options
     }
 
-    // Function For Send The Poll
+    // Function For Submit The Poll
     const submit = ():void => {
         if(!can_submit) return
 
@@ -90,7 +91,7 @@ export default function CreatePollSheet({ visible, onClose, onCreate }:CreatePol
         if(!is_sent) return
 
         haptics.success()
-        reset()
+        reset() // Resets
         onClose()
     }
 

@@ -1,7 +1,5 @@
-// Blog: Articles With Search, Sorting And Categories
-
 import { useState } from "react"
-import { FlatList, ListRenderItemInfo, Pressable, ScrollView, Share, StyleSheet, View } from "react-native"
+import { FlatList, ScrollView, StyleSheet, View } from "react-native"
 import { Image } from "expo-image"
 import { router } from "expo-router"
 import * as WebBrowser from "expo-web-browser"
@@ -9,10 +7,12 @@ import { useTranslation } from "react-i18next"
 import { Card, Chip, EmptyState, ErrorState, Header, Icon, IconButton, Screen, Skeleton, Text, TextField, ThemedRefreshControl } from "@/components/ui"
 import { colors, layout, radii, spacing } from "@/theme"
 import { useApiQuery } from "@/hooks/useApiQuery"
-import { ArticleSort, getArticleImageUrl, getArticleWebLink, getArticles } from "@/lib/api/endpoints/blog"
+import { getArticleImageUrl, getArticleWebLink, getArticles } from "@/lib/api/endpoints/blog"
 import { getFormattedDate } from "@/utils/time"
 import { useArticleSheets } from "@/components/features/blog/useArticleSheets"
 
+import type { ListRenderItemInfo } from "react-native"
+import type { ArticleSort } from "@/lib/api/endpoints/blog"
 import type { Article } from "@/types/models"
 
 const CATEGORIES:readonly string[] = ["all", "static", "dynamic", "isotonic", "balance", "flexibility", "push", "pull", "legs", "beginner", "intermediate", "advanced", "elite"] // Defines The Categories
@@ -20,6 +20,7 @@ const SORTS:readonly ArticleSort[] = ["latest", "popular", "best", "a-z", "z-a"]
 
 export default function BlogScreen() {
     const { t } = useTranslation() // Initializes The Translations
+
     const [sort, setSort] = useState<ArticleSort>("latest") // Stores The Sort
     const [category, setCategory] = useState<string>("all") // Stores The Category
     const [search, setSearch] = useState<string>("") // Stores The Search
@@ -34,7 +35,7 @@ export default function BlogScreen() {
         popular: t("Populárne články"),
         best: t("Najlepšie hodnotené"),
         "a-z": t("Podľa abecedy (A-Z)"),
-        "z-a": t("Podľa abecedy (Z-A)"),
+        "z-a": t("Podľa abecedy (Z-A)")
     }
 
     // Gets The Category Labels
@@ -51,16 +52,16 @@ export default function BlogScreen() {
         beginner: t("Pre začiatočníkov"),
         intermediate: t("Pre stredne pokročilých"),
         advanced: t("Pre pokročilých"),
-        elite: t("Pre profesionálov"),
+        elite: t("Pre profesionálov")
     }
 
     const query:string = search.trim().toLowerCase() // Gets The Query
-    const articles:Article[] = (state.data?.articles ?? []).filter((article:Article) => !query || article.title.toLowerCase().includes(query) || article.description.toLowerCase().includes(query)) // Gets The Articles
+    const articles:Article[] = (state.data?.articles ?? []).filter((one_article:Article) => !query || one_article.title.toLowerCase().includes(query) || one_article.description.toLowerCase().includes(query)) // Gets The Articles
 
     // Function For Open An Article (In-App Content When Available, Otherwise The Website)
     const openArticle = (article:Article):void => {
-        if(article.html_filename) router.push({ pathname: "/blog/[article]", params: { article: article.link } })
-        else WebBrowser.openBrowserAsync(getArticleWebLink(article)).catch(() => {})
+        if(article.html_filename) router.push({ pathname: "/blog/[article]", params: { article: article.link } }) // Redirects To The Article Page
+        else WebBrowser.openBrowserAsync(getArticleWebLink(article)).catch(() => {}) // Opens The Article In The External Browser
     }
 
     // Function For Render One Article
@@ -76,16 +77,20 @@ export default function BlogScreen() {
                     style = {styles.card}
                 >
                     <View style = {styles.image}>
-                        {image_url ? <Image
-                            source = {{ uri: image_url }}
-                            style = {StyleSheet.absoluteFill}
-                            contentFit = "cover"
-                            transition = {150}
-                        /> : <Icon
-                            name = "book-open"
-                            size = {28}
-                            color = "text_muted"
-                        />}
+                        {image_url ? 
+                            <Image
+                                source = {{ uri: image_url }}
+                                style = {StyleSheet.absoluteFill}
+                                contentFit = "cover"
+                                transition = {150}
+                            /> : 
+                            
+                            <Icon
+                                name = "book-open"
+                                size = {28}
+                                color = "text_muted"
+                            />
+                        }
                     </View>
 
                     <View style = {styles.card_body}>
@@ -96,6 +101,7 @@ export default function BlogScreen() {
                         >
                             {item.title}
                         </Text>
+
                         <Text
                             variant = "callout"
                             color = "text_secondary"
@@ -112,6 +118,7 @@ export default function BlogScreen() {
                                         size = {12}
                                         color = "premium"
                                     />
+
                                     <Text
                                         variant = "caption"
                                         color = "text_secondary"
@@ -129,6 +136,7 @@ export default function BlogScreen() {
                                     color = "text_muted"
                                     is_solid = {false}
                                 />
+
                                 <Text
                                     variant = "caption"
                                     color = "text_secondary"
@@ -147,6 +155,7 @@ export default function BlogScreen() {
                                         size = {10}
                                         color = "text_muted"
                                     />
+
                                     <Text variant = "caption" color = "text_muted">{t("Na webe")}</Text>
                                 </View>
                             )}
@@ -154,7 +163,6 @@ export default function BlogScreen() {
                     </View>
                 </Card>
 
-                {/* Outside The Pressable Card, Because Buttons Can't Be Nested On Web */}
                 <View style = {styles.share}>
                     <IconButton
                         icon = "share-nodes"
@@ -225,11 +233,14 @@ export default function BlogScreen() {
         <Screen
             is_scrollable = {false}
             is_padded = {false}
-            header = {<Header
-                title = {t("Blog")}
-                subtitle = {t("Návody, techniky a tipy na tréning")}
-                is_large
-            />}
+
+            header = {
+                <Header
+                    title = {t("Blog")}
+                    subtitle = {t("Návody, techniky a tipy na tréning")}
+                    is_large
+                />
+            }
         >
             <FlatList
                 data = {articles}
@@ -242,20 +253,26 @@ export default function BlogScreen() {
                 contentContainerStyle = {styles.list_content}
 
                 ListEmptyComponent = {
-                    state.status === "loading" ? <View style = {styles.skeletons}>{[0, 1].map((index:number) => (
-                        <Skeleton
-                            key = {index}
-                            height = {300}
-                            radius = {radii.lg}
+                    state.status === "loading" ? (
+                        <View style = {styles.skeletons}>
+                            {[0, 1].map((index:number) => (
+                                <Skeleton
+                                    key = {index}
+                                    height = {300}
+                                    radius = {radii.lg}
+                                />
+                            ))}
+                        </View>
+                    ) : state.status === "error" ? (
+                        <ErrorState error = {state.error} onRetry = {refetch} />
+                    ) : (
+                        <EmptyState
+                            icon = "book-open"
+                            title = {t("Nenašli sa žiadne články.")}
+                            message = {query ? t("Skúste iné slovo.") : undefined}
+                            is_compact
                         />
-                    ))}</View>
-                    : state.status === "error" ? <ErrorState error = {state.error} onRetry = {refetch} />
-                    : <EmptyState
-                        icon = "book-open"
-                        title = {t("Nenašli sa žiadne články.")}
-                        message = {query ? t("Skúste iné slovo.") : undefined}
-                        is_compact
-                    />
+                    )
                 }
             />
         </Screen>

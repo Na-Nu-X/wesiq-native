@@ -1,7 +1,5 @@
-// One Blog Article: Overview, Statistics, Rating, Content And Comments
-
-import { ComponentType, useCallback, useMemo, useState } from "react"
-import { Pressable, Share, StyleSheet, View } from "react-native"
+import { useCallback, useMemo, useState } from "react"
+import { Pressable, StyleSheet, View } from "react-native"
 import { Image } from "expo-image"
 import { router, useLocalSearchParams } from "expo-router"
 import { useTranslation } from "react-i18next"
@@ -11,13 +9,18 @@ import { colors, radii, spacing } from "@/theme"
 import { haptics } from "@/lib/haptics"
 import { showAlert } from "@/lib/alert"
 import { useApiQuery } from "@/hooks/useApiQuery"
-import { addArticleComment, ArticleDetail, deleteArticleComment, getArticle, getArticleComments, getArticleImageUrl, getArticleWebLink, rateArticle, reportArticleComment, toggleArticleCommentLike } from "@/lib/api/endpoints/blog"
+import { addArticleComment, deleteArticleComment, getArticle, getArticleComments, getArticleImageUrl, rateArticle, reportArticleComment, toggleArticleCommentLike } from "@/lib/api/endpoints/blog"
 import { getFormattedDate } from "@/utils/time"
 import { useLoggedInUser } from "@/contexts/LoggedInUserContext"
 import { useAuthSheet } from "@/components/features/auth/AuthSheetProvider"
-import CommentsSheet, { CommentsSource } from "@/components/features/posts/CommentsSheet"
+import CommentsSheet from "@/components/features/posts/CommentsSheet"
 import FrontLever from "@/components/pages/articles/front_lever"
 import { useArticleSheets } from "@/components/features/blog/useArticleSheets"
+
+import type { ComponentType } from "react"
+import type { ArticleDetail } from "@/lib/api/endpoints/blog"
+import type { CommentsSource } from "@/components/features/posts/CommentsSheet"
+import type { ApiEnvelope, ApiResult } from "@/types/api"
 
 // In-App Article Bodies By Their Server File Name
 const ARTICLE_BODIES:Record<string, ComponentType> = {
@@ -37,10 +40,8 @@ export default function ArticleScreen() {
 
     const sheets = useArticleSheets() // Gets The Sheets
 
-    // Function For Update The Article
-    const updateArticle = useCallback((changes:Partial<ArticleDetail>) => setData((previous) => previous?.article ? { ...previous, article: { ...previous.article, ...changes } } : previous), [setData])
+    const updateArticle = useCallback((changes:Partial<ArticleDetail>) => setData((previous) => previous?.article ? {...previous, article: { ...previous.article, ...changes }} : previous), [setData]) // Function For Update The Article
 
-    // Comments Source (Stable While The Article Stays The Same)
     const article_id:number|null = article?.id ?? null // Gets The Article ID
     const comments_count:number = article?.comments_amount ?? 0 // Gets The Comments Count
 
@@ -53,36 +54,34 @@ export default function ArticleScreen() {
         add: (comment:string, parent_id:number|null) => addArticleComment(article_id, comment, parent_id),
         like: toggleArticleCommentLike,
         report: reportArticleComment,
-        remove: deleteArticleComment,
+        remove: deleteArticleComment
     }), [article_id, comments_count])
 
     // Function For Rate The Article
     const rate = async (rating:number):Promise<void> => {
         if(!article) return
+
         if(!logged_in_user) {
-            auth_sheet.open("login_form")
+            auth_sheet.open("login_form") // Opens The Login Form
             return
         }
 
         setIsRating(true) // Sets The Rating State
-        const response = await rateArticle(article.id, rating) // Sends The Rating
+        const added_article_rating_response:ApiResult<ApiEnvelope> = await rateArticle(article.id, rating) // Sends The Request To The Add Article Rating API
         setIsRating(false) // Sets The Rating State
 
-        if(!response.ok) {
-            showAlert(t("Chyba"), response.error.message)
+        if(!added_article_rating_response.ok) {
+            showAlert(t("Chyba"), added_article_rating_response.error.message) // Shows The Alert
             return
         }
 
         haptics.success()
-        updateArticle({ given_rating: rating })
+        updateArticle({ given_rating: rating }) // Updates The Article
         reload() // Reloads The Average (Silently, refetch Would Scroll The Screen To The Top On iOS)
     }
-
-    // Labels Of The Statistics (Same Thresholds As Before)
-    // Function For Get The Difficulty Label
-    const getDifficultyLabel = (value:number):string => value <= 10 ? t("jednoduchá") : value <= 30 ? t("stredná") : value <= 60 ? t("náročná") : value <= 90 ? t("veľmi náročná") : t("elitná")
-    // Function For Get The Rarity Label
-    const getRarityLabel = (value:number):string => value <= 10 ? t("bežné") : value <= 30 ? t("nevídané") : value <= 60 ? t("vzácne") : value <= 90 ? t("epické") : t("legendárne")
+ 
+    const getDifficultyLabel = (value:number):string => value <= 10 ? t("jednoduchá") : value <= 30 ? t("stredná") : value <= 60 ? t("náročná") : value <= 90 ? t("veľmi náročná") : t("elitná") // Function For Get The Difficulty Label
+    const getRarityLabel = (value:number):string => value <= 10 ? t("bežné") : value <= 30 ? t("nevídané") : value <= 60 ? t("vzácne") : value <= 90 ? t("epické") : t("legendárne") // Function For Get The Rarity Label
 
     // Gets The Header
     const header = (
@@ -91,7 +90,6 @@ export default function ArticleScreen() {
             has_back_button
 
             right = {article ? (
-                // <IconButton icon="share-nodes" accessibility_label={t("Zdieľať článok")} onPress={() => Share.share({ title: article.title, message: `Wesiq - ${article.title}\n${getArticleWebLink(article)}`, url: getArticleWebLink(article) }).catch(() => {})} variant="soft" size={38} />
                 <IconButton
                     icon = "share-nodes"
                     accessibility_label = {t("Zdieľať článok")}
@@ -103,8 +101,17 @@ export default function ArticleScreen() {
         />
     )
 
-    if(state.status === "loading") return <Screen header = {header}><Skeleton height = {220} radius = {radii.lg} /><Skeleton height = {140} radius = {radii.lg} /></Screen>
-    if(state.status === "error") return <Screen header = {header}><ErrorState error = {state.error} onRetry = {refetch} /></Screen>
+    if(state.status === "loading") {
+        return (
+            <Screen header = {header}><Skeleton height = {220} radius = {radii.lg} /><Skeleton height = {140} radius = {radii.lg} /></Screen>
+        )
+    }
+
+    if(state.status === "error") {
+        return (
+            <Screen header = {header}><ErrorState error = {state.error} onRetry = {refetch} /></Screen>
+        )
+    }
 
     if(!article) {
         return (
@@ -122,12 +129,16 @@ export default function ArticleScreen() {
     const image_url:string|null = getArticleImageUrl(article) // Gets The Image URL
 
     // Gets The Stats
-    const stats:{ label:string, value:number|null, text?:string }[] = [
+    const stats:{
+        label:string, 
+        value:number|null, 
+        text?:string
+    }[] = [
         { label: t("Obtiažnosť"), value: article.difficulty, text: article.difficulty !== null ? getDifficultyLabel(article.difficulty) : undefined },
         { label: t("Doba učenia"), value: article.time_to_learn, text: article.time_to_learn_text === "2 - 6 months" ? t("2 - 6 mesiacov") : article.time_to_learn_text ?? undefined },
         { label: t("Vzácnosť"), value: article.rarity, text: article.rarity !== null ? getRarityLabel(article.rarity) : undefined },
         { label: t("Sila"), value: article.strength },
-        { label: t("Technika"), value: article.technique },
+        { label: t("Technika"), value: article.technique }
     ]
 
     return (
@@ -153,7 +164,6 @@ export default function ArticleScreen() {
                     </Text>
                 </View>
 
-                {/* ---------- Rating ---------- */}
                 <Card padding = "md" style = {styles.rating_card}>
                     <View style = {styles.flex}>
                         <Text variant = "body_strong">{article.average_rating ? `${article.average_rating.toFixed(1)} / 5` : t("Zatiaľ žiadne hodnotenia")}</Text>
@@ -165,17 +175,17 @@ export default function ArticleScreen() {
                         accessibilityRole = "adjustable"
                         accessibilityLabel = {t("Ohodnoťte článok")}
                     >
-                        {[1, 2, 3, 4, 5].map((star:number) => {
-                            const is_filled:boolean = star <= (article.given_rating ?? Math.round(article.average_rating ?? 0)) // Checks If It Is Filled
+                        {[1, 2, 3, 4, 5].map((one_star:number) => {
+                            const is_filled:boolean = one_star <= (article.given_rating ?? Math.round(article.average_rating ?? 0)) // Checks If It Is Filled
 
                             return (
                                 <Pressable
-                                    key = {star}
-                                    onPress = {() => rate(star)}
+                                    key = {one_star}
+                                    onPress = {() => rate(one_star)}
                                     disabled = {is_rating}
                                     hitSlop = {4}
                                     accessibilityRole = "button"
-                                    accessibilityLabel = {t("{{count}} z 5", { count: star })}
+                                    accessibilityLabel = {t("{{count}} z 5", { count: one_star })}
                                 >
                                     <Icon
                                         name = "star"
@@ -188,30 +198,40 @@ export default function ArticleScreen() {
                     </View>
                 </Card>
 
-                {/* ---------- Statistics ---------- */}
-                {stats.some((stat) => stat.value != null) && (
+                {stats.some((one_stat:{
+                    label:string,
+                    value:number|null,
+                    text?:string|undefined
+                }) => one_stat.value != null) && (
                     <Card padding = "lg" style = {styles.stats}>
-                        {stats.filter((stat) => stat.value != null).map((stat) => ( // != Also Skips Missing Fields
+                        {stats.filter((one_stat:{
+                            label:string,
+                            value:number|null,
+                            text?:string|undefined
+                        }) => one_stat.value != null).map((one_stat:{
+                            label:string,
+                            value:number|null,
+                            text?:string|undefined
+                        }) => (
                             <View
-                                key = {stat.label}
+                                key = {one_stat.label}
                                 style = {styles.stat}
                                 accessible
-                                accessibilityLabel = {`${stat.label}: ${stat.text ?? `${stat.value}%`}`}
+                                accessibilityLabel = {`${one_stat.label}: ${one_stat.text ?? `${one_stat.value}%`}`}
                             >
                                 <View style = {styles.stat_row}>
-                                    <Text variant = "label" color = "text_secondary">{stat.label}</Text>
-                                    <Text variant = "label" color = "text">{stat.text ?? `${stat.value}%`}</Text>
+                                    <Text variant = "label" color = "text_secondary">{one_stat.label}</Text>
+                                    <Text variant = "label" color = "text">{one_stat.text ?? `${one_stat.value}%`}</Text>
                                 </View>
 
                                 <View style = {styles.track}>
-                                    <View style = {[styles.fill, { width: `${Math.min(100, Math.max(0, stat.value ?? 0))}%` }]} />
+                                    <View style = {[styles.fill, { width: `${Math.min(100, Math.max(0, one_stat.value ?? 0))}%` }]} />
                                 </View>
                             </View>
                         ))}
                     </Card>
                 )}
 
-                {/* ---------- Content ---------- */}
                 {Body ? <Card padding = "lg"><Body /></Card> : <EmptyState
                     icon = "pen-ruler"
                     title = {t("Tento článok nie je ešte dokončený.")}

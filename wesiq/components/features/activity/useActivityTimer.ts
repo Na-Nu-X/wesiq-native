@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 
+import type { RefObject } from "react"
+
 export interface ActivityTimer {
-    elapsed_ms:number,
+    elapsed_time:number,
     is_running:boolean,
     is_started:boolean, // Started And Not Yet Finished (Also While Paused)
     start:() => void,
@@ -13,54 +15,54 @@ export interface ActivityTimer {
 
 // Function For The Activity Timer Hook
 export function useActivityTimer():ActivityTimer {
-    const [elapsed_ms, setElapsedMs] = useState<number>(0) // Stores The Elapsed MS
-    const [is_running, setIsRunning] = useState<boolean>(false) // Stores If It Is Running
-    const [is_started, setIsStarted] = useState<boolean>(false) // Stores If It Is Started
-    const running_since = useRef<number|null>(null) // Start Of The Current Running Period
-    const accumulated_ms = useRef<number>(0) // Time Of Earlier Running Periods
+    const [elapsed_time, setElapsedTime] = useState<number>(0) // Stores The Elapsed Time In MS
+    const [is_running, setIsRunning] = useState<boolean>(false) // Stores The Information If It Is Running
+    const [is_started, setIsStarted] = useState<boolean>(false) // Stores The Information If It Is Started
 
-    // Function For Get The Elapsed
-    const getElapsed = useCallback(():number => accumulated_ms.current + (running_since.current !== null ? Date.now() - running_since.current : 0), [])
+    const running_since:RefObject<number|null> = useRef<number|null>(null) // Stores The Start Of The Current Running Period
+    const accumulated_time:RefObject<number> = useRef<number>(0) // Stores The Accumulated Time (Earlier Running Periods) In MS
+   
+    const getElapsedTime = useCallback(():number => accumulated_time.current + (running_since.current !== null ? Date.now() - running_since.current : 0), []) // Function For Get The Elapsed Time
 
     // Initializes The Tick While Running
     useEffect(() => {
         if(!is_running) return
 
-        const interval:ReturnType<typeof setInterval> = setInterval(() => setElapsedMs(getElapsed()), 500) // Gets The Interval
+        const interval:ReturnType<typeof setInterval> = setInterval(() => setElapsedTime(getElapsedTime()), 500) // Gets The Interval
         return () => clearInterval(interval)
-    }, [is_running, getElapsed])
+    }, [is_running, getElapsedTime])
 
     // Function For Start
     const start = useCallback(():void => {
         if(running_since.current !== null) return
 
-        running_since.current = Date.now()
-        setIsRunning(true) // Sets The Running State
-        setIsStarted(true) // Sets The Started State
+        running_since.current = Date.now() // Sets The Start Of The Current Running Period
+        setIsRunning(true) // Sets The Information That It Is Running
+        setIsStarted(true) // Sets The Information That It Is Started
     }, [])
 
     // Function For Pause
     const pause = useCallback(():void => {
         if(running_since.current === null) return
 
-        accumulated_ms.current += Date.now() - running_since.current
-        running_since.current = null
-        setIsRunning(false) // Sets The Running State
-        setElapsedMs(accumulated_ms.current) // Sets The Elapsed MS
+        accumulated_time.current += Date.now() - running_since.current // Sets The Accumulated Time
+        running_since.current = null // Removes The Start Of The Current Running Period
+        setIsRunning(false) // Sets The Information That It Isn't Running
+        setElapsedTime(accumulated_time.current) // Sets The Elapsed Time
     }, [])
 
     // Function For Reset
     const reset = useCallback(():number => {
-        const final_ms:number = getElapsed() // Gets The Final Time
+        const final_time:number = getElapsedTime() // Gets The Final Time In MS
 
-        running_since.current = null
-        accumulated_ms.current = 0
-        setIsRunning(false) // Sets The Running State
-        setIsStarted(false) // Sets The Started State
-        setElapsedMs(0) // Sets The Elapsed MS
+        running_since.current = null // Removes The Start Of The Current Running Period
+        accumulated_time.current = 0 // Sets The Accumulated Time
+        setIsRunning(false) // Sets The Information That It Isn't Running
+        setIsStarted(false) // Sets The Information That It Isn't Started
+        setElapsedTime(0) // Sets The Elapsed Time
 
-        return final_ms
-    }, [getElapsed])
+        return final_time
+    }, [getElapsedTime])
 
-    return { elapsed_ms, is_running, is_started, start, pause, reset }
+    return { elapsed_time, is_running, is_started, start, pause, reset }
 }

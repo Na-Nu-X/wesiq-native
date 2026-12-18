@@ -11,7 +11,8 @@ import { requestPasswordResetCode, resetPassword } from "@/lib/api/endpoints/aut
 import { generateKey } from "@/utils/generateKey"
 import { useAuthSheet } from "@/components/features/auth/AuthSheetProvider"
 import CodeInput from "@/components/features/auth/CodeInput"
-import { ApiEnvelope, ApiResult } from "@/types/api"
+
+import type { ApiEnvelope, ApiResult } from "@/types/api"
 
 const CODE_LENGTH:number = 6 // Defines The Code Length
 const CODE_VALID_SECONDS:number = 300 // Defines The Code Valid Seconds

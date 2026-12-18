@@ -1,10 +1,10 @@
-// Inline Links To The Privacy Policy And Terms
-
 import { Pressable, StyleSheet, View } from "react-native"
 import { useTranslation } from "react-i18next"
 import { Text } from "@/components/ui"
 import { spacing } from "@/theme"
-import { LegalPage, openLegalPage } from "@/lib/legal"
+import { openLegalPage } from "@/lib/legal"
+
+import type { LegalPage } from "@/lib/legal"
 
 interface LegalLinksProps {
     pages?:LegalPage[]
@@ -16,15 +16,15 @@ export default function LegalLinks({ pages = ["terms", "privacy"] }:LegalLinksPr
     // Gets The Labels
     const labels:Record<LegalPage, string> = {
         terms: t("Podmienky používania"),
-        privacy: t("Ochrana osobných údajov"),
+        privacy: t("Ochrana osobných údajov")
     }
 
     return (
         <View style = {styles.row}>
-            {pages.map((page:LegalPage) => (
+            {pages.map((one_page:LegalPage) => (
                 <Pressable
-                    key = {page}
-                    onPress = {() => openLegalPage(page)}
+                    key = {one_page}
+                    onPress = {() => openLegalPage(one_page)}
                     accessibilityRole = "link"
                     hitSlop = {10}
                 >
@@ -33,7 +33,7 @@ export default function LegalLinks({ pages = ["terms", "privacy"] }:LegalLinksPr
                         color = "primary_text"
                         style = {styles.link}
                     >
-                        {labels[page]}
+                        {labels[one_page]}
                     </Text>
                 </Pressable>
             ))}

@@ -1,7 +1,5 @@
-// One Conversation: A 1-On-1 DM (Opened By Username) Or A Group Chat (Opened By Room ID)
-
 import { useCallback, useEffect, useRef, useState } from "react"
-import { ActivityIndicator, FlatList, ListRenderItemInfo, Platform, Pressable, StyleSheet, View } from "react-native"
+import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, View } from "react-native"
 import { Image } from "expo-image"
 import { router } from "expo-router"
 import { File as ExpoFile, Paths } from "expo-file-system"
@@ -11,39 +9,44 @@ import { Avatar, EmptyState, ErrorState, IconButton, Screen, Text } from "@/comp
 import { colors, layout, spacing } from "@/theme"
 import { haptics } from "@/lib/haptics"
 import { confirmAction, showAlert } from "@/lib/alert"
-import { ChangedRoomResponse, getChat, getChatRoom, getChatSettings, sendVoiceMessage, toChatPoll, toSharedPost, uploadChatAttachments } from "@/lib/api/endpoints/chat"
-import { IS_MOCK_MODE } from "@/lib/api/mocks/install"
+import { getChat, getChatRoom, getChatSettings, sendVoiceMessage, toChatPoll, toSharedPost, uploadChatAttachments } from "@/lib/api/endpoints/chat"
 import { useLoggedInUser } from "@/contexts/LoggedInUserContext"
 import { useAuthSheet } from "@/components/features/auth/AuthSheetProvider"
-import { OutgoingChatAction, useChatSocket } from "./useChatSocket"
+import { useChatSocket } from "./useChatSocket"
 import MessageBubble, { getAttachmentUrl } from "./MessageBubble"
-import Composer, { PendingAttachment } from "./Composer"
+import Composer from "./Composer"
 import MessageActionsSheet from "./MessageActionsSheet"
 import ConversationMenuSheet from "./ConversationMenuSheet"
 import GroupAvatar from "./GroupAvatar"
 import GroupInfoSheet from "./GroupInfoSheet"
-import CreatePollSheet, { NewPoll } from "./CreatePollSheet"
+import CreatePollSheet from "./CreatePollSheet"
 import PollMessageCard from "./PollMessageCard"
 import SystemMessage, { GroupIntro } from "./SystemMessage"
 import { toReplyPreview } from "./ReplyQuote"
 import ImageViewer from "@/components/pages/chat/ImageViewer"
 import { FullscreenVideoPlayer } from "@/components/pages/chat/FullscreenVideoPlayer"
 
-import type { ApiError } from "@/types/api"
+import type { RefObject } from "react"
+import type { ListRenderItemInfo } from "react-native"
+import type { ChangedRoomResponse, ChatPage, ChatRoomPage, SentVoiceMessage } from "@/lib/api/endpoints/chat"
+import type { OutgoingChatAction, SocketStatus } from "./useChatSocket"
+import type { PendingAttachment } from "./Composer"
+import type { NewPoll } from "./CreatePollSheet"
+import type { ApiEnvelope, ApiError, ApiResult } from "@/types/api"
 import type { ChatSocketTarget } from "@/lib/chat"
-import type { Attachment, ChatMessage, ChatPoll, ChatPollOption, ChatReceiver, ChatRoom, ChatRoomMember, ChatSocketEvent, MessageReaction, UserSummary } from "@/types/models"
+import type { Attachment, ChatMessage, ChatPoll, ChatReceiver, ChatRoom, ChatRoomMember, ChatSocketEvent, MessageReaction, UserSummary } from "@/types/models"
 import type { UploadableFile } from "@/lib/api/upload"
 
 interface ConversationState {
-    key:string, // Which Conversation The State Belongs To ("user:<username>" Or "room:<id>")
-    receiver:ChatReceiver|null, // The Other Person (DMs)
-    room:ChatRoom|null, // The Group (Group Chats)
-    room_id:number|null, // The Room Of The Conversation (DMs Get It From The Server, Null On Servers Without Rooms)
-    messages:ChatMessage[], // Newest First (The List Is Inverted)
+    key:string,
+    receiver:ChatReceiver|null,
+    room:ChatRoom|null,
+    room_id:number|null,
+    messages:ChatMessage[],
     page:number,
     has_next:boolean,
     error:ApiError|null,
-    is_removed:boolean // The Logged In User Was Removed From The Group (Read Only, No Socket)
+    is_removed:boolean
 }
 
 export interface RecordedVoiceMessage {
@@ -52,53 +55,42 @@ export interface RecordedVoiceMessage {
     waveform:number[]
 }
 
-export type ConversationProps = { username:string, room_id?:undefined } | { room_id:number, username?:undefined }
+export type ConversationProps = { 
+    username:string, 
+    room_id?:undefined 
+}|{ 
+    room_id:number, 
+    username?:undefined 
+}
 
-const MAX_REACTIONS:number = 3 // The Server Keeps The Latest 3 Reactions Per Message
+const MAX_REACTIONS:number = 3 // Defines The Maximum Reactions
 
-// Function For Get The Information If A Message Is A System Message
-const isSystemMessage = (message:ChatMessage|undefined):boolean => message?.message_type === "system"
+const isSystemMessage = (message:ChatMessage|undefined):boolean => message?.message_type === "system" // Function For Get The Information If A Message Is A System Message
 
-// Function For Get The Information If Two Messages Come From The Same Person (System Messages Break A Run)
+// Function For Get The Information If Two Messages Come From The Same User
 const isSameSender = (first:ChatMessage|undefined, second:ChatMessage|undefined):boolean => {
     if(!first || !second || isSystemMessage(first) || isSystemMessage(second)) return false
     return first.is_sender === second.is_sender && (first.sender?.id ?? null) === (second.sender?.id ?? null)
 }
 
-// Function For Add A Message Unless It's Already In The List (The Socket And A REST Response Can Both Deliver It)
+// Function For Add A Message Unless It's Already In The List
 const prependMessage = (messages:ChatMessage[], message:ChatMessage):ChatMessage[] => {
-    return messages.some((existing:ChatMessage) => existing.id === message.id) ? messages : [message, ...messages]
+    return messages.some((one_message:ChatMessage) => one_message.id === message.id) ? messages : [message, ...messages]
 }
 
-// Function For Take People Out Of The Group Members
+// Function For Remove The Group Members
 const removeMembers = (room:ChatRoom, user_ids:number[]):ChatRoom => {
-    const members:ChatRoomMember[] = room.members.filter((member:ChatRoomMember) => !user_ids.includes(member.id)) // Gets The Members
+    const members:ChatRoomMember[] = room.members.filter((one_member:ChatRoomMember) => !user_ids.includes(one_member.id)) // Gets The Members
     return members.length === room.members.length ? room : { ...room, members, members_count: members.length }
 }
 
-// Function For Add People To The Group Members (Skips Those Already In It)
+// Function For Add The Group Members
 const addMembers = (room:ChatRoom, users:UserSummary[]):ChatRoom => {
-    const known:Set<number> = new Set(room.members.map((member:ChatRoomMember) => member.id)) // Gets The Known
-    const new_members:ChatRoomMember[] = users.filter((user:UserSummary) => !known.has(user.id)).map((user:UserSummary) => ({ ...user, first_name: null, last_name: null, role: "member" })) // Gets The New Members
+    const known_members:Set<number> = new Set(room.members.map((one_member:ChatRoomMember) => one_member.id)) // Gets The Known Members
+    const new_members:ChatRoomMember[] = users.filter((one_user:UserSummary) => !known_members.has(one_user.id)).map((user:UserSummary) => ({ ...user, first_name: null, last_name: null, role: "member" })) // Gets The New Members
 
     if(new_members.length === 0) return room
     return { ...room, members: [...room.members, ...new_members], members_count: room.members_count + new_members.length }
-}
-
-// Function For Apply A Vote Locally (Mock Mode Has No Server To Count It; Same Rules As The Server)
-const toggleVoteLocally = (poll:ChatPoll, option_id:number, user_id:number):ChatPoll => {
-    const had_vote:boolean = poll.options.some((option:ChatPollOption) => option.id === option_id && option.voter_ids.includes(user_id)) // Checks If The User Already Voted For It
-
-    // Gets The Options
-    const options:ChatPollOption[] = poll.options.map((option:ChatPollOption) => {
-        const is_target:boolean = option.id === option_id // Checks If It Is The Tapped Option
-        const keeps_vote:boolean = option.voter_ids.includes(user_id) && !is_target && poll.allow_multiple // A Single-Choice Vote Moves To The Tapped Option
-        const voter_ids:number[] = [...option.voter_ids.filter((voter_id:number) => voter_id !== user_id), ...((is_target && !had_vote) || keeps_vote ? [user_id] : [])] // Gets The Voter IDs
-
-        return { ...option, voter_ids, votes_count: voter_ids.length }
-    })
-
-    return { ...poll, options, total_voters: new Set(options.flatMap((option:ChatPollOption) => option.voter_ids)).size }
 }
 
 export default function Conversation({ username, room_id }:ConversationProps) {
@@ -109,45 +101,48 @@ export default function Conversation({ username, room_id }:ConversationProps) {
     const conversation_key:string = room_id !== undefined ? `room:${room_id}` : `user:${username}` // Gets The Conversation Key
 
     const [state, setState] = useState<ConversationState|null>(null) // Stores The State
-    const [is_loading_more, setIsLoadingMore] = useState<boolean>(false) // Stores If It Is Loading More
+    const [is_loading_more, setIsLoadingMore] = useState<boolean>(false) // Stores The Information If It Is Loading More
     const [background, setBackground] = useState<string|null>(null) // Stores The Background
     const [draft, setDraft] = useState<string>("") // Stores The Draft
     const [attachments, setAttachments] = useState<PendingAttachment[]>([]) // Stores The Attachments
     const [voice_message, setVoiceMessage] = useState<RecordedVoiceMessage|null>(null) // Stores The Voice Message
-    const [editing, setEditing] = useState<ChatMessage|null>(null) // Stores The Editing
-    const [is_sending, setIsSending] = useState<boolean>(false) // Stores If It Is Sending
-    const [selected, setSelected] = useState<ChatMessage|null>(null) // Stores The Selected
-    const [is_menu_open, setIsMenuOpen] = useState<boolean>(false) // Stores If It Is Menu Open
-    const [is_group_info_open, setIsGroupInfoOpen] = useState<boolean>(false) // Stores If It Is Group Info Open
-    const [is_poll_sheet_open, setIsPollSheetOpen] = useState<boolean>(false) // Stores If The Create Poll Sheet Is Open
+    const [editing, setEditing] = useState<ChatMessage|null>(null) // Stores The Editing Message
+    const [is_sending, setIsSending] = useState<boolean>(false) // Stores The Information If The Message Is Sending
+    const [selected, setSelected] = useState<ChatMessage|null>(null) // Stores The Selected Message
+    const [is_menu_open, setIsMenuOpen] = useState<boolean>(false) // Stores The Information If The Menu Is Open
+    const [is_group_info_open, setIsGroupInfoOpen] = useState<boolean>(false) // Stores The Information If The Group Info Is Open
+    const [is_create_poll_sheet_open, setIsCreatePollSheetOpen] = useState<boolean>(false) // Stores The Information If The Create Poll Sheet Is Open
     const [viewed_images, setViewedImages] = useState<{ urls:string[], index:number }|null>(null) // Stores The Viewed Images
     const [viewed_video, setViewedVideo] = useState<string|null>(null) // Stores The Viewed Video
-    const [reply_on, setReplyOn] = useState<ChatMessage|null>(null) // Stores The Reply On (Message Being Replied To)
-    const [highlighted_id, setHighlightedId] = useState<number|null>(null) // Stores The Highlighted ID (Message Briefly Highlighted After Jumping To It From A Reply)
-    const list_reference = useRef<FlatList<ChatMessage>>(null) // Scrolls To The Original Message Of A Reply
-    const highlight_timeout = useRef<ReturnType<typeof setTimeout>|null>(null) // Removes The Highlight
+    const [reply_on, setReplyOn] = useState<ChatMessage|null>(null) // Stores The Reply On Message
+    const [highlighted_message_id, setHighlightedMessageId] = useState<number|null>(null) // Stores The Highlighted Message ID
 
-    // Initializes The Cleanup Of The Highlight Timer
+    const list_reference:RefObject<FlatList<ChatMessage>|null> = useRef<FlatList<ChatMessage>>(null) // Stores The List Reference (Scrolls To The Original Message Of A Reply)
+    const highlight_timeout:RefObject<number|null> = useRef<ReturnType<typeof setTimeout>|null>(null) // Stores The Highlight Timeout Reference (Removes The Highlight)
+
+    // Initializes The Cleanup Of The Highlight Timeout
     useEffect(() => () => {
-        if(highlight_timeout.current) clearTimeout(highlight_timeout.current)
+        if(highlight_timeout.current) clearTimeout(highlight_timeout.current) // Clears The Highlight Timeout
     }, [])
 
-    const current:ConversationState|null = state && state.key === conversation_key ? state : null // The Loaded Chat If It Belongs To The Route
+    const current:ConversationState|null = state && state.key === conversation_key ? state : null // Gets The Current Chat
     const receiver:ChatReceiver|null = current?.receiver ?? null // Gets The Receiver
     const room:ChatRoom|null = current?.room ?? null // Gets The Room
     const is_group:boolean = room?.is_group === true // Checks If It Is Group
     const is_loaded:boolean = receiver !== null || room !== null // Checks If It Is Loaded
 
-    // Initializes The Load Of The First Page (State Is Set Only After The Response)
+    // Initializes The Load Of The First Page
     useEffect(() => {
         if(!logged_in_user || (room_id === undefined && !username)) return
 
         const controller:AbortController = new AbortController() // Gets The Controller
 
         if(room_id !== undefined) {
-            getChatRoom(room_id, 1, controller.signal).then((response) => {
+            // Sends The Request To The Get Chat Room API
+            getChatRoom(room_id, 1, controller.signal).then((response:ApiResult<ChatRoomPage>) => {
                 if(controller.signal.aborted) return
 
+                // Sets The State
                 setState(response.ok
                     ? { key: conversation_key, receiver: null, room: response.data.room, room_id, messages: response.data.chats, page: 1, has_next: response.data.has_next, error: null, is_removed: false }
                     : { key: conversation_key, receiver: null, room: null, room_id, messages: [], page: 1, has_next: false, error: response.error, is_removed: false })
@@ -155,9 +150,11 @@ export default function Conversation({ username, room_id }:ConversationProps) {
         }
 
         else if(username) {
-            getChat(username, 1, controller.signal).then((response) => {
+            // Sends The Request To The Get Chat API
+            getChat(username, 1, controller.signal).then((response:ApiResult<ChatPage>) => {
                 if(controller.signal.aborted) return
 
+                // Sets The State
                 setState(response.ok
                     ? { key: conversation_key, receiver: response.data.receiver, room: null, room_id: response.data.room_id ?? null, messages: response.data.chats, page: 1, has_next: response.data.has_next, error: null, is_removed: false }
                     : { key: conversation_key, receiver: null, room: null, room_id: null, messages: [], page: 1, has_next: false, error: response.error, is_removed: false })
@@ -169,8 +166,14 @@ export default function Conversation({ username, room_id }:ConversationProps) {
 
     // Function For Load The Chat Background (DMs Only)
     const loadBackground = useCallback(async (receiver_id:number):Promise<void> => {
-        const response = await getChatSettings(receiver_id) // Sends The Request
-        setBackground(response.ok ? response.data.chat_settings?.background_image ?? null : null) // Sets The Background
+        // Sends The Request To The Get Chat Settings API
+        const loaded_chat_settings_response:ApiResult<ApiEnvelope & {
+            chat_settings:{
+                background_image:string|null
+            }|null
+        }> = await getChatSettings(receiver_id)
+
+        setBackground(loaded_chat_settings_response.ok ? loaded_chat_settings_response.data.chat_settings?.background_image ?? null : null) // Sets The Background
     }, [])
 
     const receiver_id:number|null = receiver?.id ?? null // Gets The Receiver ID
@@ -179,42 +182,50 @@ export default function Conversation({ username, room_id }:ConversationProps) {
     useEffect(() => {
         if(receiver_id === null) return
 
-        getChatSettings(receiver_id).then((response) => {
+        // Sends The Request To The Get Chat Settings API
+        getChatSettings(receiver_id).then((response:ApiResult<ApiEnvelope & {
+            chat_settings:{
+                background_image:string|null
+            }|null
+        }>) => {
             setBackground(response.ok ? response.data.chat_settings?.background_image ?? null : null) // Sets The Background
         })
     }, [receiver_id])
 
-    // ---------- Socket ----------
+    const send_reference:RefObject<(payload:OutgoingChatAction) => boolean> = useRef<(payload:OutgoingChatAction) => boolean>(() => false) // Sends Through The Socket From The Event Handler
 
-    const send_reference = useRef<(payload:OutgoingChatAction) => boolean>(() => false) // Sends Through The Socket From The Event Handler
-
-    // Function For Apply An Event From The Server
+    // Function For Handle An Event From The Server
     const handleEvent = useCallback((event:ChatSocketEvent):void => {
+        // Sets The State
         setState((previous:ConversationState|null) => {
             if(!previous || !logged_in_user) return previous
 
             // Function For Update The Message
             const updateMessage = (chat_id:number, update:(message:ChatMessage) => ChatMessage):ConversationState => ({
                 ...previous,
-                messages: previous.messages.map((message:ChatMessage) => message.id === chat_id ? update(message) : message),
+                messages: previous.messages.map((message:ChatMessage) => message.id === chat_id ? update(message) : message)
             })
 
             switch(event.action) {
+                // New
                 case "new": {
-                    if(previous.messages.some((message:ChatMessage) => message.id === event.chat_id)) return previous
+                    if(previous.messages.some((one_message:ChatMessage) => one_message.id === event.chat_id)) return previous
 
                     const is_sender:boolean = event.sender_id === logged_in_user.id // Checks If It Is Sender
                     const member:ChatRoomMember|undefined = previous.room?.members.find((room_member:ChatRoomMember) => room_member.id === event.sender_id) // Gets The Member
 
                     // Gets The Sender
-                    const sender:UserSummary = is_sender
-                        ? { id: logged_in_user.id, username: logged_in_user.username, profile_picture_name: logged_in_user.profile_picture_name, subscription: logged_in_user.subscription }
-                        : {
-                            id: event.sender_id,
-                            username: event.sender_username ?? member?.username ?? previous.receiver?.username ?? "",
-                            profile_picture_name: event.sender_profile_picture_name,
-                            subscription: member?.subscription ?? previous.receiver?.subscription ?? null,
-                        }
+                    const sender:UserSummary = is_sender ? { 
+                        id: logged_in_user.id, 
+                        username: logged_in_user.username, 
+                        profile_picture_name: logged_in_user.profile_picture_name, 
+                        subscription: logged_in_user.subscription 
+                    } : {
+                        id: event.sender_id,
+                        username: event.sender_username ?? member?.username ?? previous.receiver?.username ?? "",
+                        profile_picture_name: event.sender_profile_picture_name,
+                        subscription: member?.subscription ?? previous.receiver?.subscription ?? null
+                    }
 
                     // Gets The Message
                     const message:ChatMessage = {
@@ -224,10 +235,10 @@ export default function Conversation({ username, room_id }:ConversationProps) {
                         sender,
                         content: event.message ?? "",
                         attachments: event.attachments ?? [],
-                        post: toSharedPost(event.post), // A Plain Message Has "post": {}
+                        post: toSharedPost(event.post),
                         voice_message: event.voice_message,
                         article: event.article,
-                        poll: toChatPoll(event.poll), // Only Poll Messages Have One
+                        poll: toChatPoll(event.poll),
                         is_read: false,
                         is_edited: false,
                         formatted_time: event.formatted_time ?? "",
@@ -238,10 +249,13 @@ export default function Conversation({ username, room_id }:ConversationProps) {
                         reply_on: event.reply_on ?? null
                     }
 
-                    return { ...previous, messages: [message, ...previous.messages] }
+                    return { 
+                        ...previous, 
+                        messages: [message, ...previous.messages] 
+                    }
                 }
 
-                // Members Added / Removed Or The Photo Changed: Shown As A Caption, The Room Updates
+                // System (Members Added / Removed Or The Photo Changed)
                 case "system": {
                     const message_id:number = event.message_id ?? event.chat_id // Gets The Message ID
 
@@ -274,138 +288,153 @@ export default function Conversation({ username, room_id }:ConversationProps) {
                         ...previous,
                         room: next_room,
                         messages: prependMessage(previous.messages, message),
-                        is_removed: previous.is_removed || removed_user_ids.includes(logged_in_user.id),
+                        is_removed: previous.is_removed || removed_user_ids.includes(logged_in_user.id)
                     }
                 }
 
-                // Quotes Of The Edited Message Show The New Text Too
+                // Edit
                 case "edit": return {
                     ...previous,
-                    messages: previous.messages.map((message:ChatMessage) => {
-                        if(message.id === event.chat_id) return { ...message, content: event.message, is_edited: true }
-                        if(message.reply_on?.id === event.chat_id) return { ...message, reply_on: { ...message.reply_on, content: event.message } }
-                        return message
-                    }),
+
+                    messages: previous.messages.map((one_message:ChatMessage) => {
+                        if(one_message.id === event.chat_id) return { ...one_message, content: event.message, is_edited: true }
+                        if(one_message.reply_on?.id === event.chat_id) return { ...one_message, reply_on: { ...one_message.reply_on, content: event.message } }
+                        return one_message
+                    })
                 }
 
-                // Replies To The Deleted Message Lose Their Quote (Same As The Server After A Reload)
+                // Delete
                 case "delete": return {
                     ...previous,
-                    messages: previous.messages
-                        .filter((message:ChatMessage) => message.id !== event.chat_id)
-                        .map((message:ChatMessage) => message.reply_on?.id === event.chat_id ? { ...message, reply_on: null } : message),
+
+                    messages: previous.messages.filter(
+                        (one_message:ChatMessage) => one_message.id !== event.chat_id
+                    ).map(
+                        (one_message:ChatMessage) => one_message.reply_on?.id === event.chat_id ? { ...one_message, reply_on: null } : one_message
+                    )
                 }
 
+                // Add Reaction
                 case "add_reaction": return updateMessage(event.chat_id, (message) => {
                     const emoji:string = event.emoji ?? "" // Gets The Emoji
                     const reaction_username:string = event.emoji_sender_username ?? "" // Gets The Reaction Username
-                    const exists:boolean = message.message_reactions.some((reaction:MessageReaction) => reaction.emoji === emoji && reaction.user.username === reaction_username) // Gets The Exists
+                    const exists:boolean = message.message_reactions.some((reaction:MessageReaction) => reaction.emoji === emoji && reaction.user.username === reaction_username) // Checks If The Reaction Exists
+
                     if(exists) return message
 
-                    const next:MessageReaction[] = [...message.message_reactions, { emoji, user: { username: reaction_username } }] // Gets The Next
-                    return { ...message, message_reactions: next.slice(-MAX_REACTIONS) }
+                    const next_reaction:MessageReaction[] = [...message.message_reactions, { emoji, user: { username: reaction_username } }] // Gets The Next Reaction
+
+                    return { 
+                        ...message, 
+                        message_reactions: next_reaction.slice(-MAX_REACTIONS) 
+                    }
                 })
 
-                // New Votes Of A Poll (Anyone's Vote, Including The Logged In User's)
+                // Poll Updated
                 case "poll_updated": {
                     const poll:ChatPoll|null = toChatPoll(event.poll) // Gets The Poll
                     if(!poll) return previous
-
                     return updateMessage(event.chat_id, (message) => ({ ...message, poll }))
                 }
 
-                // The Server Doesn't Say Who Removed It, So Every Reaction With That Emoji Goes (Same As Before)
-                case "remove_reaction": return updateMessage(event.chat_id, (message) => ({ ...message, message_reactions: message.message_reactions.filter((reaction:MessageReaction) => reaction.emoji !== event.emoji) }))
+                // Remove Reaction
+                case "remove_reaction": {
+                    return updateMessage(event.chat_id, (message) => ({ ...message, message_reactions: message.message_reactions.filter((one_reaction:MessageReaction) => one_reaction.emoji !== event.emoji) }))
+                }
 
                 default: return previous
             }
         })
 
-        if(event.action === "delete") setReplyOn((previous:ChatMessage|null) => previous?.id === event.chat_id ? null : previous) // Stops Replying To A Deleted Message
-        if((event.action === "new" || event.action === "system") && logged_in_user && event.sender_id !== logged_in_user.id) send_reference.current({ action: "mark_as_read" })
+        if(event.action === "delete") {
+            setReplyOn((previous:ChatMessage|null) => previous?.id === event.chat_id ? null : previous) // Stops Replying To A Deleted Message
+        }
+
+        if((event.action === "new" || event.action === "system") && logged_in_user && event.sender_id !== logged_in_user.id) {
+            send_reference.current({ action: "mark_as_read" })
+        }
     }, [logged_in_user])
 
-    // Connects To The Room When Its ID Is Known (DMs And Groups), Otherwise To The DM By Username (Servers Without Rooms)
     const socket_target:ChatSocketTarget|null = current?.room_id ? { room_id: current.room_id } : username ? { username } : null // Gets The Socket Target
     const is_removed:boolean = current?.is_removed === true // Checks If It Is Removed
-    const socket = useChatSocket(socket_target, logged_in_user !== null && is_loaded && !is_removed, handleEvent) // A Removed Member Doesn't Reconnect (The Server Would Refuse)
 
-    // Initializes The Update Of The Send Reference (The Event Handler Is Created Before The Socket)
+    // Gets The Socket
+    const socket:{
+        status:SocketStatus,
+        send:(payload:OutgoingChatAction) => boolean
+    } = useChatSocket(socket_target, logged_in_user !== null && is_loaded && !is_removed, handleEvent)
+
+    // Initializes The Update Of The Send Reference
     useEffect(() => {
         send_reference.current = socket.send
     }, [socket.send])
 
-    // Function For Send A Mock Echo (Mock Mode Has No Server To Echo Messages Back)
-    const echoInMockMode = (event:Omit<ChatSocketEvent, "sender_id"|"sender_profile_picture_name"|"attachments"|"post"|"voice_message"|"article"> & { attachments?:Attachment[] }):void => {
-        if(!IS_MOCK_MODE || !logged_in_user) return
-        handleEvent({ attachments: [], post: null, sender_id: logged_in_user.id, sender_profile_picture_name: logged_in_user.profile_picture_name, ...event } as ChatSocketEvent)
-    }
-
-    // ---------- Actions ----------
-
-    // Function For Send, Edit Or Send Attachments
+    // Function For Send The Message
     const send = async ():Promise<void> => {
         const text:string = draft.trim() // Gets The Text
-        const reply_on_id:number|undefined = reply_on?.id // Sent Only When Replying
+        const reply_on_id:number|undefined = reply_on?.id // Gets The Reply On ID Message
 
         if(editing) {
             if(!text) return
+
             if(socket.send({ action: "edit", chat_id: editing.id, message: text })) {
-                echoInMockMode({ action: "edit", chat_id: editing.id, message: text })
-                setEditing(null) // Sets The Editing
+                setEditing(null) // Sets The Editing Message
                 setDraft("") // Sets The Draft
             }
 
-            else showAlert(t("Chyba"), t("Spojenie sa neočakávane prerušilo."))
+            else showAlert(t("Chyba"), t("Spojenie sa neočakávane prerušilo.")) // Shows The Alert
+
             return
         }
 
         if(attachments.length > 0) {
-            setIsSending(true) // Sets The Sending State
+            setIsSending(true) // Sets The Information That The Message Is Sending
             const response = await uploadChatAttachments(attachments) // Uploads The Files
-            setIsSending(false) // Sets The Sending State
+            setIsSending(false) // Sets The Information That The Message Isn't Sending
 
             if(!response.ok) {
                 haptics.error()
-                showAlert(t("Chyba"), response.error.message)
+                showAlert(t("Chyba"), response.error.message) // Shows The Alert
                 return
             }
 
             socket.send({ action: "send_attachment", attachment_ids: response.data.sent_attachments.map((attachment) => attachment.attachment_id), message: text || null, reply_on: reply_on_id })
             setAttachments([]) // Sets The Attachments
             setDraft("") // Sets The Draft
-            setReplyOn(null) // Sets The Reply On
+            setReplyOn(null) // Sets The Reply On Message
             haptics.light()
             return
         }
 
         if(voice_message) {
-            setIsSending(true) // Sets The Sending State
+            setIsSending(true) // Sets The Information That The Message Is Sending
 
-            // Sends The Voice Message
-            const response = await sendVoiceMessage({
+            // Sends The Request To The Send Voice Message API
+            const sent_voice_message_response:ApiResult<ApiEnvelope & {
+                sent_voice_message:SentVoiceMessage
+            }> = await sendVoiceMessage({
                 file: voice_message.file,
                 duration: voice_message.duration,
-                waveform: voice_message.waveform,
+                waveform: voice_message.waveform
             })
 
-            setIsSending(false) // Sets The Sending State
+            setIsSending(false) // Sets The Information That The Message Isn't Sending
 
-            if(!response.ok) {
+            if(!sent_voice_message_response.ok) {
                 haptics.error()
-                showAlert(t("Chyba"), response.error.message)
+                showAlert(t("Chyba"), sent_voice_message_response.error.message) // Shows The Alert
                 return
             }
 
             socket.send({
                 action: "send_voice_message",
-                voice_message_id: response.data.sent_voice_message.voice_message_id,
+                voice_message_id: sent_voice_message_response.data.sent_voice_message.voice_message_id,
                 message: text || null,
                 reply_on: reply_on_id
             })
 
             setVoiceMessage(null) // Sets The Voice Message
-            setReplyOn(null) // Sets The Reply On
+            setReplyOn(null) // Sets The Reply On Message
             haptics.light()
             return
         }
@@ -413,80 +442,50 @@ export default function Conversation({ username, room_id }:ConversationProps) {
         if(!text) return
 
         if(socket.send({ action: "new", message: text, reply_on: reply_on_id })) {
-            echoInMockMode({
-                action: "new",
-                chat_id: Date.now(),
-                message: text,
-                formatted_time: new Date().toTimeString().slice(0, 5),
-                reply_on: reply_on ? toReplyPreview(reply_on) : null // The Server Sends Back The Quoted Preview, Not Just The ID
-            })
-
             setDraft("") // Sets The Draft
-            setReplyOn(null) // Sets The Reply On
+            setReplyOn(null) // Sets The Reply On Message
             haptics.light()
         }
 
-        else showAlert(t("Chyba"), t("Spojenie sa neočakávane prerušilo."))
+        else showAlert(t("Chyba"), t("Spojenie sa neočakávane prerušilo.")) // Shows The Alert
     }
 
-    // Function For React (Tapping Your Own Reaction Again Removes It)
+    // Function For React
     const react = (message:ChatMessage, emoji:string):void => {
-        const is_mine:boolean = message.message_reactions.some((reaction:MessageReaction) => reaction.emoji === emoji && reaction.user.username === logged_in_user?.username) // Checks If It Is Mine
+        const is_mine:boolean = message.message_reactions.some((one_reaction:MessageReaction) => one_reaction.emoji === emoji && one_reaction.user.username === logged_in_user?.username) // Checks If It Is Mine
         socket.send({ action: is_mine ? "remove_reaction" : "add_reaction", chat_id: message.id, emoji })
-        echoInMockMode(is_mine ? { action: "remove_reaction", chat_id: message.id, message: "", emoji } : { action: "add_reaction", chat_id: message.id, message: "", emoji, emoji_sender_username: logged_in_user?.username })
     }
 
-    // Function For Create A Poll (Returns False When It Couldn't Be Sent, The Sheet Then Stays Open)
+    // Function For Create A Poll
     const createPoll = (new_poll:NewPoll):boolean => {
         if(!socket.send({ action: "create_poll", question: new_poll.question, options: new_poll.options, allow_multiple: new_poll.allow_multiple })) {
-            showAlert(t("Chyba"), t("Spojenie sa neočakávane prerušilo."))
+            showAlert(t("Chyba"), t("Spojenie sa neočakávane prerušilo.")) // Shows The Alert
             return false
         }
-
-        const chat_id:number = Date.now() // Gets The Mock Chat ID
-
-        echoInMockMode({
-            action: "new",
-            chat_id,
-            message_type: "poll",
-            message: new_poll.question,
-            formatted_time: new Date().toTimeString().slice(0, 5),
-
-            poll: {
-                id: chat_id,
-                question: new_poll.question,
-                allow_multiple: new_poll.allow_multiple,
-                is_closed: false,
-                total_voters: 0,
-                options: new_poll.options.map((text:string, index:number) => ({ id: chat_id + index + 1, text, votes_count: 0, voter_ids: [] }))
-            }
-        })
 
         return true
     }
 
-    // Function For Vote In A Poll (Voting Again For The Same Option Takes The Vote Back)
+    // Function For Vote In A Poll
     const votePoll = (message:ChatMessage, option_id:number):void => {
         if(!socket.send({ action: "vote_poll", chat_id: message.id, option_id })) {
-            showAlert(t("Chyba"), t("Spojenie sa neočakávane prerušilo."))
+            showAlert(t("Chyba"), t("Spojenie sa neočakávane prerušilo.")) // Shows The Alert
             return
         }
-
-        if(IS_MOCK_MODE && message.poll && logged_in_user) echoInMockMode({ action: "poll_updated", chat_id: message.id, message: "", poll: toggleVoteLocally(message.poll, option_id, logged_in_user.id) })
     }
 
     // Function For Delete A Message
     const deleteMessage = async (message:ChatMessage):Promise<void> => {
-        const is_confirmed:boolean = await confirmAction({ title: t("Odstrániť správu?"), message: is_group ? t("Správa sa odstráni pre všetkých.") : t("Správa sa odstráni pre oboch."), confirm_label: t("Odstrániť"), is_destructive: true }) // Checks If It Is Confirmed
+        const is_confirmed:boolean = await confirmAction({ title: t("Odstrániť správu?"), message: is_group ? t("Správa sa odstráni pre všetkých.") : t("Správa sa odstráni pre oboch."), confirm_label: t("Odstrániť"), is_destructive: true }) // Checks If The Deletion Is Confirmed
         if(!is_confirmed) return
 
         socket.send({ action: "delete", chat_id: message.id })
-        echoInMockMode({ action: "delete", chat_id: message.id, message: "" })
     }
 
-    // Function For Open A File (Web: New Tab, Native: Download And Share)
+    // Function For Open A File
     const openFile = async (attachment:Attachment):Promise<void> => {
-        const url:string|null = getAttachmentUrl(attachment.attachment_url) // Gets The Full URL (The Old Code Missed The Domain)
+        const url:string|null = getAttachmentUrl(attachment.attachment_url) // Gets The URL
+
         if(!url) return
 
         if(Platform.OS === "web") {
@@ -500,25 +499,25 @@ export default function Conversation({ username, room_id }:ConversationProps) {
         }
 
         catch {
-            showAlert(t("Chyba"), t("Pri sťahovaní súboru došlo k chybe."))
+            showAlert(t("Chyba"), t("Pri sťahovaní súboru došlo k chybe.")) // Shows The Alert
         }
     }
 
-    // Function For Start Editing A Message (Long-Press Menu Or Swipe Left)
+    // Function For Start Editing A Message
     const startEditing = (message:ChatMessage):void => {
-        setReplyOn(null) // Editing And Replying Share The Banner Above The Input
-        setEditing(message) // Sets The Editing
+        setReplyOn(null) // Sets The Reply On Message
+        setEditing(message) // Sets The Editing Message
         setDraft(message.content ?? "") // Sets The Draft
     }
 
-    // Function For Reply To A Message (Long-Press Menu Or Swipe Right)
+    // Function For Reply To A Message
     const replyOnMessage = (message:ChatMessage):void => {
         if(editing) {
-            setEditing(null) // Leaves Editing, The Edited Text Isn't A Reply
+            setEditing(null) // Sets The Editing Message
             setDraft("") // Sets The Draft
         }
 
-        setReplyOn(message) // Sets The Reply On
+        setReplyOn(message) // Sets The Reply On Message
     }
 
     // Function For Jump To The Original Message Of A Reply And Highlight It
@@ -534,37 +533,53 @@ export default function Conversation({ username, room_id }:ConversationProps) {
         list_reference.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true })
         haptics.selection()
 
-        if(highlight_timeout.current) clearTimeout(highlight_timeout.current)
-        setHighlightedId(message_id) // Sets The Highlighted ID
-        highlight_timeout.current = setTimeout(() => setHighlightedId(null), 1600)
+        if(highlight_timeout.current) clearTimeout(highlight_timeout.current) // Clears The Highlight Timeout
+        setHighlightedMessageId(message_id) // Sets The Highlighted Message ID
+        highlight_timeout.current = setTimeout(() => setHighlightedMessageId(null), 1600) // Sets The Highlight Timeout
     }
 
-    // Function For Load Older Messages
+    // Function For Load More Messages
     const loadMore = async ():Promise<void> => {
         if(!current || !current.has_next || is_loading_more) return
 
-        setIsLoadingMore(true) // Sets The Loading More State
+        setIsLoadingMore(true) // Sets The Information That It Is Loading More
         const response = room_id !== undefined ? await getChatRoom(room_id, current.page + 1) : username ? await getChat(username, current.page + 1) : null // Sends The Request
-        setIsLoadingMore(false) // Sets The Loading More State
+        setIsLoadingMore(false) // Sets The Information That It Isn't Loading More
 
         if(!response?.ok) return
 
-        setState((previous) => {
+        // Sets The State
+        setState((previous:ConversationState|null) => {
             if(!previous || previous.key !== conversation_key) return previous
-            const known:Set<number> = new Set(previous.messages.map((message:ChatMessage) => message.id)) // Gets The Known
-            return { ...previous, messages: [...previous.messages, ...response.data.chats.filter((message:ChatMessage) => !known.has(message.id))], page: previous.page + 1, has_next: response.data.has_next }
+            const known_messages:Set<number> = new Set(previous.messages.map((message:ChatMessage) => message.id)) // Gets The Known Messages
+
+            return { 
+                ...previous, 
+
+                messages: [
+                    ...previous.messages, 
+                    ...response.data.chats.filter((message:ChatMessage) => !known_messages.has(message.id))
+                ], 
+
+                page: previous.page + 1, 
+                has_next: response.data.has_next 
+            }
         })
     }
 
-    // Function For Apply A Room Change Made Here (The Socket Usually Delivers The Same System Message Too)
+    // Function For Apply A Room Change
     const applyRoomChange = (response:ChangedRoomResponse):void => {
-        setState((previous) => {
+        // Sets The State
+        setState((previous:ConversationState|null) => {
             if(!previous || previous.key !== conversation_key) return previous
-            return { ...previous, room: response.room, messages: prependMessage(previous.messages, response.system_message) }
+
+            return { 
+                ...previous, 
+                room: response.room, 
+                messages: prependMessage(previous.messages, response.system_message) 
+            }
         })
     }
-
-    // ---------- Rendering ----------
 
     const messages:ChatMessage[] = current?.messages ?? [] // Gets The Messages
 
@@ -572,14 +587,14 @@ export default function Conversation({ username, room_id }:ConversationProps) {
 
     // Function For Toggle The Voice Message
     const toggleVoiceMessage = (voice_id:number):void => {
-        setActiveVoiceId((prev_id:number|null) => prev_id === voice_id ? null : voice_id) // Sets The Active Voice ID
+        setActiveVoiceId((previous_id:number|null) => previous_id === voice_id ? null : voice_id) // Sets The Active Voice ID
     }
 
-    // The List Is Inverted: The Message Above Is The Next Item, The Message Below Is The Previous One
     // Function For Render The Message
     const renderMessage = ({ item, index }:ListRenderItemInfo<ChatMessage>) => {
         if(isSystemMessage(item)) {
-            const is_group_start:boolean = is_group && !!room && index === messages.length - 1 && !current?.has_next // The Oldest Message Of A Group Is "Group Created"
+            const is_group_start:boolean = is_group && !!room && index === messages.length - 1 && !current?.has_next // Checks If The Message Is Group Start (The Oldest Message Of A Group Is "Group Created")
+
             if(is_group_start && room) {
                 return (
                     <GroupIntro
@@ -590,11 +605,13 @@ export default function Conversation({ username, room_id }:ConversationProps) {
                 )
             }
 
-            return <SystemMessage text = {item.content ?? ""} formatted_time = {item.formatted_time} />
+            return (
+                <SystemMessage text = {item.content ?? ""} formatted_time = {item.formatted_time} />
+            )
         }
 
         const is_grouped_with_previous:boolean = isSameSender(messages[index + 1], item) // Checks If It Is Grouped With Previous
-        const poll:ChatPoll|null = item.message_type === "poll" ? item.poll ?? null : null // Gets The Poll Of A Poll Message
+        const poll:ChatPoll|null = item.message_type === "poll" ? item.poll ?? null : null // Gets The Poll
 
         return (
             <MessageBubble
@@ -610,7 +627,7 @@ export default function Conversation({ username, room_id }:ConversationProps) {
                 onSwipeReply = {replyOnMessage}
                 onOpenReply = {jumpToMessage}
                 current_user_id = {logged_in_user?.id ?? null}
-                is_highlighted = {highlighted_id === item.id}
+                is_highlighted = {highlighted_message_id === item.id}
                 is_group = {is_group}
                 is_sender_name_visible = {!is_grouped_with_previous}
                 is_sender_avatar_visible = {!isSameSender(item, messages[index - 1])}
@@ -627,8 +644,7 @@ export default function Conversation({ username, room_id }:ConversationProps) {
         )
     }
 
-    // Function For Go The Back
-    const go_back = ():void => router.canGoBack() ? router.back() : router.replace("/chat")
+    const go_back = ():void => router.canGoBack() ? router.back() : router.replace("/chat") // Function For Go Back
 
     // Gets The Header
     const header = is_group || room_id !== undefined ? (
@@ -658,12 +674,15 @@ export default function Conversation({ username, room_id }:ConversationProps) {
 
                 <View style = {styles.flex}>
                     <Text variant = "body_strong" numberOfLines = {1}>{room?.name ?? t("Skupina")}</Text>
+
                     {room && is_removed &&
                         <Text variant = "caption" color = "text_muted">{t("Už nie ste členom")}</Text>
                     }
+
                     {room && !is_removed && socket.status !== "open" &&
                         <Text variant = "caption" color = "warning">{t("Pripája sa...")}</Text>
                     }
+
                     {room && !is_removed && socket.status === "open" &&
                         <Text variant = "caption" color = "text_muted">{t("Členovia: {{count}}", { count: room.members_count })}</Text>
                     }
@@ -702,9 +721,11 @@ export default function Conversation({ username, room_id }:ConversationProps) {
 
                 <View style = {styles.flex}>
                     <Text variant = "body_strong" numberOfLines = {1}>{receiver?.username ?? username}</Text>
+
                     {socket.status !== "open" && receiver &&
                         <Text variant = "caption" color = "warning">{t("Pripája sa...")}</Text>
                     }
+
                     {socket.status === "open" && receiver?.is_muted &&
                         <Text variant = "caption" color = "text_muted">{t("Stlmené")}</Text>
                     }
@@ -736,7 +757,7 @@ export default function Conversation({ username, room_id }:ConversationProps) {
         )
     }
 
-    const is_locked:boolean = receiver !== null && receiver.private_account && !receiver.has_follow && (current?.messages.length ?? 0) === 0 // Same Rule As Before: New Conversations With Private Accounts Need A Follow
+    const is_locked:boolean = receiver !== null && receiver.private_account && !receiver.has_follow && (current?.messages.length ?? 0) === 0 // Checks If The Conversation Is Locked
 
     return (
         <>
@@ -767,16 +788,18 @@ export default function Conversation({ username, room_id }:ConversationProps) {
                         onVoiceMessageUpdate = {setVoiceMessage}
                         voice_message = {voice_message}
                         editing = {editing}
+
                         onCancelEdit = {() => {
-                            setEditing(null) // Sets The Editing
+                            setEditing(null) // Sets The Editing Message
                             setDraft("") // Sets The Draft
                         }}
+
                         reply_on = {reply_on ? toReplyPreview(reply_on) : null}
                         onCancelReply = {() => setReplyOn(null)}
                         onSend = {send}
                         is_sending = {is_sending}
                         is_disabled = {socket.status !== "open"}
-                        onOpenPoll = {is_group ? () => setIsPollSheetOpen(true) : undefined}
+                        onOpenPoll = {is_group ? () => setIsCreatePollSheetOpen(true) : undefined}
                     />
                 ) : undefined}
             >
@@ -787,6 +810,7 @@ export default function Conversation({ username, room_id }:ConversationProps) {
                             style = {StyleSheet.absoluteFill}
                             contentFit = "cover"
                         />
+
                         <View style = {styles.background_dim} />
                     </View>
                 )}
@@ -806,20 +830,27 @@ export default function Conversation({ username, room_id }:ConversationProps) {
                         renderItem = {renderMessage}
                         onEndReached = {loadMore}
                         onEndReachedThreshold = {0.3}
+
                         onScrollToIndexFailed = {(info) => {
-                            list_reference.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true }) // Item Not Measured Yet: Gets Close First, Then Retries
+                            list_reference.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true })
                             setTimeout(() => list_reference.current?.scrollToIndex({ index: info.index, viewPosition: 0.5, animated: true }), 250) // Sets The Timeout
                         }}
+
                         keyboardShouldPersistTaps = "handled"
                         keyboardDismissMode = "interactive"
                         contentContainerStyle = {styles.list_content}
                         ListFooterComponent = {is_loading_more ? <ActivityIndicator color = {colors.spinner} style = {styles.loader} /> : undefined}
-                        ListEmptyComponent = {<View style = {styles.empty}><EmptyState
-                            icon = "hand"
-                            title = {t("Povedzte ahoj")}
-                            message = {is_group ? t("Toto je začiatok skupinovej konverzácie.") : t("Toto je začiatok vašej konverzácie.")}
-                            is_compact
-                        /></View>}
+
+                        ListEmptyComponent = {
+                            <View style = {styles.empty}>
+                                <EmptyState
+                                    icon = "hand"
+                                    title = {t("Povedzte ahoj")}
+                                    message = {is_group ? t("Toto je začiatok skupinovej konverzácie.") : t("Toto je začiatok vašej konverzácie.")}
+                                    is_compact
+                                />
+                            </View>
+                        }
                     />
                 )}
             </Screen>
@@ -847,8 +878,8 @@ export default function Conversation({ username, room_id }:ConversationProps) {
 
             {is_group && !is_removed && (
                 <CreatePollSheet
-                    visible = {is_poll_sheet_open}
-                    onClose = {() => setIsPollSheetOpen(false)}
+                    visible = {is_create_poll_sheet_open}
+                    onClose = {() => setIsCreatePollSheetOpen(false)}
                     onCreate = {createPoll}
                 />
             )}
@@ -931,7 +962,7 @@ const styles = StyleSheet.create({
 
     empty: {
         flex: 1,
-        transform: [{ scaleY: -1 }], // Undoes The Inverted List
+        transform: [{ scaleY: -1 }],
         justifyContent: "center",
     },
 })

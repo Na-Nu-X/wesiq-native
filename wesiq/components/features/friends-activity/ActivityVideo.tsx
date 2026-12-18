@@ -1,17 +1,15 @@
-// Video Of A Shared Activity (Compressed MP4): Shows The Cover Until Tapped, Only One Video Plays At A Time
-
 import { Pressable, StyleSheet, View } from "react-native"
 import { Image } from "expo-image"
-import { useVideoPlayer, VideoPlayer, VideoView } from "expo-video"
+import { useVideoPlayer, VideoView } from "expo-video"
 import { useTranslation } from "react-i18next"
 import { Icon } from "@/components/ui"
 import { colors, radii } from "@/theme"
 import { getMediaUrl } from "@/lib/media"
 import { usePlayingVideo } from "@/components/features/posts/PostVideo"
 
+import type { VideoPlayer } from "expo-video"
 import type { FriendActivityMedia } from "@/types/models"
 
-// Activity Media IDs Are Offset So They Never Match A Post Video In The Shared "Playing Video" Context
 const PLAYING_ID_OFFSET:number = 1_000_000_000 // Defines The Playing ID Offset
 
 interface ActivityVideoProps {
@@ -22,12 +20,13 @@ interface ActivityVideoProps {
 
 export default function ActivityVideo({ media, width, height }:ActivityVideoProps) {
     const { t } = useTranslation() // Initializes The Translations
+
     const { playing_media_id, setPlayingMediaId } = usePlayingVideo() // Gets The Playing Video
 
-    const playing_id:number = PLAYING_ID_OFFSET + media.id // Gets The ID Of This Video In The Playing Video Context
-    const is_playing:boolean = playing_media_id === playing_id // Checks If This Video Plays
+    const playing_id:number = PLAYING_ID_OFFSET + media.id // Gets The Playing ID
+    const is_playing:boolean = playing_media_id === playing_id // Checks If The Video Is Playing
     const video_uri:string|null = getMediaUrl(media.file) // Gets The Video URL
-    const thumbnail_uri:string|null = getMediaUrl(media.thumbnail) // Gets The Cover URL
+    const thumbnail_uri:string|null = getMediaUrl(media.thumbnail) // Gets The Thumbnail URL
 
     if(is_playing && video_uri) {
         return (
@@ -69,7 +68,7 @@ export default function ActivityVideo({ media, width, height }:ActivityVideoProp
     )
 }
 
-// Function For Render The Player (Mounted Only While Playing, So The Feed Doesn't Keep A Player Per Video)
+// Function For Render The Video Player
 function VideoPlayerView({ uri, is_muted, width, height }:{ uri:string, is_muted:boolean, width:number, height:number }) {
     // Creates The Video Player
     const video_player:VideoPlayer = useVideoPlayer(uri, (player:VideoPlayer) => {

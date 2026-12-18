@@ -16,7 +16,7 @@ interface StoredResult<T> {
 }
 
 interface UseApiQueryOptions {
-    is_enabled?:boolean // When False, Nothing Is Loaded (E.g. Until The User Is Logged In)
+    is_enabled?:boolean // When False, Nothing Is Loaded (For Example Until The User Is Logged In)
 }
 
 export interface UseApiQueryResult<T> {
@@ -27,7 +27,7 @@ export interface UseApiQueryResult<T> {
     setData:(updater:(previous:T|null) => T|null) => void // Optimistic Local Updates
 }
 
-// "key" Must Change Whenever The Request Changes (E.g. `profile:${username}`)
+// "key" Must Change Whenever The Request Changes (For Example `profile:${username}`)
 // Function For The API Query Hook
 export function useApiQuery<T>(
     key:string,

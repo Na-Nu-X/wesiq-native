@@ -1,6 +1,3 @@
-// Training Plan Summary Card (Used By The Edit And Copy Lists)
-
-import { ReactNode } from "react"
 import { StyleSheet, View } from "react-native"
 import { useTranslation } from "react-i18next"
 import { Card, Chip, Icon, Text } from "@/components/ui"
@@ -9,20 +6,21 @@ import { getDayName, getShortDayName } from "@/lib/days"
 import { formatDuration } from "@/lib/format"
 import { showAlert } from "@/lib/alert"
 import { useLoggedInUser } from "@/contexts/LoggedInUserContext"
-
 import { toggleOfficialTrainingPlanSave } from "@/lib/api/endpoints/trainingPlans"
 
+import type { ReactNode } from "react"
 import type { PlanSummary } from "./model"
+import type { ApiEnvelope, ApiResult } from "@/types/api"
 
 interface PlanCardProps {
     plan:PlanSummary,
-    action_label:string, // E.g. "Edit", "Use This Plan"
+    action_label:string,
     action_icon:"pen"|"copy",
     onPress:() => void,
-    is_subscriber_plan?:boolean, // Official Plan For Subscribers (Shows The Premium Badge)
-    details?:ReactNode, // Extra Content Under The Header (E.g. Official Plan Details)
-    details_label?:string, // Screen Reader Text Of The Details
-    onRequireLogin?:() => void // Official Plans Only: Shows The Save Toggle (Called When A Guest Taps It)
+    is_subscriber_plan?:boolean,
+    details?:ReactNode,
+    details_label?:string,
+    onRequireLogin?:() => void
 }
 
 export default function PlanCard({ 
@@ -38,14 +36,14 @@ export default function PlanCard({
     const { t } = useTranslation() // Initializes The Translations
     const { logged_in_user, setLoggedInUser } = useLoggedInUser() // Gets The Logged In User
 
-    const warm_up_seconds:number|undefined = plan.rows.find((row) => row.is_warm_up)?.periods?.[0] // Gets The Warm Up
-    const exercise_names:string[] = plan.rows.filter((row) => !row.is_warm_up).flatMap((row) => row.exercise !== null ? [row.exercise] : []) // Gets The Exercise Names (Locked Rows Have No Name)
+    const warm_up_seconds:number|undefined = plan.rows.find((row) => row.is_warm_up)?.periods?.[0] // Gets The Warm Up Seconds
+    const exercise_names:string[] = plan.rows.filter((row) => !row.is_warm_up).flatMap((row) => row.exercise !== null ? [row.exercise] : []) // Gets The Exercise Names
     const title:string = plan.title || t("Tréningový plán") // Gets The Title
 
-    const is_savable:boolean = onRequireLogin !== undefined // Only Official Plans Can Be Saved
+    const is_savable:boolean = onRequireLogin !== undefined // Checks If The Plan Can Be Saved
     const is_saved:boolean = logged_in_user?.saved_official_training_plans?.includes(plan.key) ?? false // Checks If The Official Training Plan Is Saved
 
-    // Function For Toggle Official Training Plan Save
+    // Function For Toggle The Official Training Plan Save
     const toggleSave = async ():Promise<void> => {
         if(!logged_in_user) {
             onRequireLogin?.()
@@ -53,13 +51,18 @@ export default function PlanCard({
         }
 
         const previous_saved:string[] = logged_in_user.saved_official_training_plans ?? [] // Gets The Previous Saved
-        setLoggedInUser({ ...logged_in_user, saved_official_training_plans: is_saved ? previous_saved.filter((id:string) => id !== plan.key) : [...previous_saved, plan.key] }) // Sets The Logged In User
 
-        const response = await toggleOfficialTrainingPlanSave(plan.key) // Sends The Request
+        // Sets The Logged In User
+        setLoggedInUser({ 
+            ...logged_in_user, 
+            saved_official_training_plans: is_saved ? previous_saved.filter((id:string) => id !== plan.key) : [...previous_saved, plan.key] 
+        }) 
 
-        if(!response.ok) {
+        const toggle_official_training_plan_save_response:ApiResult<ApiEnvelope> = await toggleOfficialTrainingPlanSave(plan.key) // Sends The Request To The Toggle Official Training Plan Save API
+
+        if(!toggle_official_training_plan_save_response.ok) {
             setLoggedInUser({ ...logged_in_user, saved_official_training_plans: previous_saved }) // Sets The Logged In User
-            showAlert(t("Chyba"), response.error.message)
+            showAlert(t("Chyba"), toggle_official_training_plan_save_response.error.message) // Shows The Alert
         }
     }
 
@@ -87,6 +90,7 @@ export default function PlanCard({
                         is_selected
                     />
                 }
+
                 {plan.day !== null &&
                     <Chip
                         label = {getShortDayName(plan.day)}
@@ -114,6 +118,7 @@ export default function PlanCard({
                     size = {12}
                     color = "primary_text"
                 />
+
                 <Text variant = "label" color = "primary_text">{action_label}</Text>
 
                 <View style = {styles.flex} />
@@ -164,7 +169,7 @@ const styles = StyleSheet.create({
     },
 
     save: {
-        minHeight: 30, // Slightly Smaller Than The Default Chip So The Footer Stays Compact
-        marginVertical: -spacing.xs, // Keeps The Footer Height The Same As Without The Toggle
+        minHeight: 30,
+        marginVertical: -spacing.xs,
     },
 })

@@ -1,5 +1,3 @@
-// Activity Stopwatch With Live XP, The XP Boost And Heart Rate
-
 import { StyleSheet, View } from "react-native"
 import { useTranslation } from "react-i18next"
 import { Button, Card, Icon, Text } from "@/components/ui"
@@ -9,29 +7,29 @@ import HeartRateChip from "./HeartRateChip"
 import { XP_BOOST_DURATION_MS, XP_BOOST_MULTIPLIER } from "./xp"
 
 interface TimerCardProps {
-    elapsed_ms:number,
+    elapsed_time:number,
     gained_xp:number,
     is_running:boolean,
     is_started:boolean,
     is_saving:boolean,
-    boost:{ is_available:boolean, expires_at:number|null }, // expires_at In MS
+    boost:{ is_available:boolean, expires_at:number|null },
     now:number,
     onToggle:() => void,
     onStop:() => void
 }
 
 // Function For Format The Stopwatch (h:mm:ss)
-const formatStopwatch = (elapsed_ms:number):string => {
-    const total:number = Math.floor(elapsed_ms / 1000) // Gets The Total
+const formatStopwatch = (elapsed_time:number):string => {
+    const total:number = Math.floor(elapsed_time / 1000) // Gets The Total
     const hours:number = Math.floor(total / 3600) // Gets The Hours
     return `${String(hours).padStart(2, "0")}:${String(Math.floor(total / 60) % 60).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`
 }
 
-export default function TimerCard({ elapsed_ms, gained_xp, is_running, is_started, is_saving, boost, now, onToggle, onStop }:TimerCardProps) {
+export default function TimerCard({ elapsed_time, gained_xp, is_running, is_started, is_saving, boost, now, onToggle, onStop }:TimerCardProps) {
     const { t } = useTranslation() // Initializes The Translations
 
-    const boost_remaining_ms:number = boost.expires_at !== null ? Math.max(0, boost.expires_at - now) : 0 // Gets The Boost Remaining MS
-    const is_boost_active:boolean = boost_remaining_ms > 0 // Checks If It Is Boost Active
+    const boost_remaining_time:number = boost.expires_at !== null ? Math.max(0, boost.expires_at - now) : 0 // Gets The Boost Remaining Time In MS
+    const is_boost_active:boolean = boost_remaining_time > 0 // Checks If The Boost Is Active
 
     return (
         <Card padding = "lg" style = {[styles.card, is_running ? styles.card_running : null]}>
@@ -48,10 +46,10 @@ export default function TimerCard({ elapsed_ms, gained_xp, is_running, is_starte
                 variant = "timer"
                 align = "center"
                 accessibilityRole = "timer"
-                accessibilityLabel = {t("Čas aktivity: {{time}}", { time: formatStopwatch(elapsed_ms) })}
+                accessibilityLabel = {t("Čas aktivity: {{time}}", { time: formatStopwatch(elapsed_time) })}
                 style = {styles.timer}
             >
-                {formatStopwatch(elapsed_ms)}
+                {formatStopwatch(elapsed_time)}
             </Text>
 
             <View style = {styles.xp_row}>
@@ -60,6 +58,7 @@ export default function TimerCard({ elapsed_ms, gained_xp, is_running, is_starte
                     size = {12}
                     color = {is_boost_active ? "premium" : "text_muted"}
                 />
+
                 <Text
                     variant = "callout"
                     color = "text_secondary"
@@ -69,25 +68,25 @@ export default function TimerCard({ elapsed_ms, gained_xp, is_running, is_starte
                 </Text>
             </View>
 
-            {/* ---------- XP Boost ---------- */}
             {is_boost_active ? (
                 <View
                     style = {styles.boost}
                     accessible
-                    accessibilityLabel = {t("Navýšenie XP {{multiplier}}× ešte {{time}}", { multiplier: XP_BOOST_MULTIPLIER, time: formatDuration(boost_remaining_ms / 1000) })}
+                    accessibilityLabel = {t("Navýšenie XP {{multiplier}}× ešte {{time}}", { multiplier: XP_BOOST_MULTIPLIER, time: formatDuration(boost_remaining_time / 1000) })}
                 >
                     <View style = {styles.boost_row}>
                         <Text variant = "label" color = "premium">{t("Navýšenie XP {{multiplier}}×", { multiplier: XP_BOOST_MULTIPLIER })}</Text>
+
                         <Text
                             variant = "label"
                             color = "text_secondary"
                             is_tabular
                         >
-                            {formatDuration(boost_remaining_ms / 1000)}
+                            {formatDuration(boost_remaining_time / 1000)}
                         </Text>
                     </View>
 
-                    <View style = {styles.track}><View style = {[styles.fill, { width: `${Math.min(100, boost_remaining_ms / XP_BOOST_DURATION_MS * 100)}%` }]} /></View>
+                    <View style = {styles.track}><View style = {[styles.fill, { width: `${Math.min(100, boost_remaining_time / XP_BOOST_DURATION_MS * 100)}%` }]} /></View>
                 </View>
             ) : boost.is_available ? (
                 <View style = {[styles.boost, styles.boost_ready]}>
@@ -109,6 +108,7 @@ export default function TimerCard({ elapsed_ms, gained_xp, is_running, is_starte
                     size = "lg"
                     style = {styles.flex}
                 />
+
                 <Button
                     label = {t("Dokončiť")}
                     icon = "stop"

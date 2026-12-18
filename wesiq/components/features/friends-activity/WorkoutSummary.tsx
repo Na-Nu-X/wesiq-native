@@ -1,5 +1,3 @@
-// Recorded Workout Metrics (Duration, XP, Exercises) Of A Shared Activity
-
 import { StyleSheet, View } from "react-native"
 import { useTranslation } from "react-i18next"
 import { Icon, Text } from "@/components/ui"
@@ -15,13 +13,19 @@ interface WorkoutSummaryProps {
     workout:FriendActivityWorkout
 }
 
+interface StatTileProps {
+    icon:IconName, 
+    value:string, 
+    label:string
+}
+
 export default function WorkoutSummary({ workout }:WorkoutSummaryProps) {
     const { t } = useTranslation() // Initializes The Translations
 
     const exercises:ActivitySummaryExercise[] = workout.training_plan_summary ?? [] // Gets The Exercises
-    const total_seconds:number = exercises.reduce((sum:number, item:ActivitySummaryExercise) => sum + item.elapsed_time, 0) // Gets The Time Spent On Exercises
-    const visible_exercises:ActivitySummaryExercise[] = exercises.slice(0, MAX_VISIBLE_EXERCISES) // Gets The Listed Exercises
-    const hidden_count:number = exercises.length - visible_exercises.length // Gets The Amount Of Exercises Behind "+N More"
+    const total_seconds:number = exercises.reduce((sum:number, item:ActivitySummaryExercise) => sum + item.elapsed_time, 0) // Gets The Total Seconds (Time Spent On Exercises)
+    const visible_exercises:ActivitySummaryExercise[] = exercises.slice(0, MAX_VISIBLE_EXERCISES) // Gets The Visible Exercises
+    const hidden_count:number = exercises.length - visible_exercises.length // Gets The Hidden Count
 
     return (
         <View style = {styles.container}>
@@ -72,24 +76,24 @@ export default function WorkoutSummary({ workout }:WorkoutSummaryProps) {
                         accessibilityElementsHidden
                         importantForAccessibility = "no-hide-descendants"
                     >
-                        {exercises.map((item:ActivitySummaryExercise, index:number) => (
+                        {exercises.map((one_exercise:ActivitySummaryExercise, index:number) => (
                             <View
-                                key = {`${item.exercise}:${index}`}
-                                style = {{ flex: Math.max(item.elapsed_time, 1) / Math.max(total_seconds, 1), backgroundColor: item.color }}
+                                key = {`${one_exercise.exercise}:${index}`}
+                                style = {{ flex: Math.max(one_exercise.elapsed_time, 1) / Math.max(total_seconds, 1), backgroundColor: one_exercise.color }}
                             />
                         ))}
                     </View>
 
-                    {visible_exercises.map((item:ActivitySummaryExercise, index:number) => (
-                        <View key = {`${item.exercise}:${index}`} style = {styles.exercise_row}>
-                            <View style = {[styles.swatch, { backgroundColor: item.color }]} />
+                    {visible_exercises.map((one_exercise:ActivitySummaryExercise, index:number) => (
+                        <View key = {`${one_exercise.exercise}:${index}`} style = {styles.exercise_row}>
+                            <View style = {[styles.swatch, { backgroundColor: one_exercise.color }]} />
 
                             <Text
                                 variant = "callout"
                                 numberOfLines = {1}
                                 style = {styles.flex}
                             >
-                                {item.exercise}
+                                {one_exercise.exercise}
                             </Text>
 
                             <Text
@@ -97,7 +101,7 @@ export default function WorkoutSummary({ workout }:WorkoutSummaryProps) {
                                 color = "text_secondary"
                                 is_tabular
                             >
-                                {getMinimalistFormattedTime(item.elapsed_time)}
+                                {getMinimalistFormattedTime(one_exercise.elapsed_time)}
                             </Text>
                         </View>
                     ))}
@@ -111,8 +115,8 @@ export default function WorkoutSummary({ workout }:WorkoutSummaryProps) {
     )
 }
 
-// Function For Render One Workout Statistic
-function StatTile({ icon, value, label }:{ icon:IconName, value:string, label:string }) {
+// Function For Render The Statistic Title
+function StatTile({ icon, value, label }:StatTileProps) {
     return (
         <View
             accessible
@@ -124,6 +128,7 @@ function StatTile({ icon, value, label }:{ icon:IconName, value:string, label:st
                 size = {12}
                 color = "text_secondary"
             />
+
             <Text
                 variant = "body_strong"
                 is_tabular
@@ -131,6 +136,7 @@ function StatTile({ icon, value, label }:{ icon:IconName, value:string, label:st
             >
                 {value}
             </Text>
+
             <Text
                 variant = "caption"
                 color = "text_secondary"

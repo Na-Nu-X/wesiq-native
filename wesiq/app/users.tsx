@@ -1,7 +1,5 @@
-// Find People: Search By Name, Username Or Friend Code, With Recently Opened And Suggested Users
-
 import { useEffect, useState } from "react"
-import { FlatList, ListRenderItemInfo, StyleSheet, View } from "react-native"
+import { FlatList, StyleSheet, View } from "react-native"
 import { router } from "expo-router"
 import { useTranslation } from "react-i18next"
 import { Button, EmptyState, ErrorState, Header, Screen, Skeleton, Text, TextField, UserRow, ThemedRefreshControl } from "@/components/ui"
@@ -13,18 +11,24 @@ import { useApiQuery } from "@/hooks/useApiQuery"
 import { useDebouncedValue } from "@/hooks/useDebouncedValue"
 import { useLoggedInUser } from "@/contexts/LoggedInUserContext"
 import { useAuthSheet } from "@/components/features/auth/AuthSheetProvider"
-import { FollowState, getFollowState, getToggledFollowFlags, loadFirstUsers, SearchedUser, searchUsers, toggleFollow } from "@/lib/api/endpoints/users"
+import { getFollowState, getToggledFollowFlags, loadFirstUsers, searchUsers, toggleFollow } from "@/lib/api/endpoints/users"
 import { formatUsername } from "@/lib/format"
 
-const HISTORY_LIMIT:number = 10 // Maximum Remembered Users
+import type { JSX } from "react"
+import type { ListRenderItemInfo } from "react-native"
+import type { UseApiQueryResult } from "@/hooks/useApiQuery"
+import type { FollowState, SearchedUser } from "@/lib/api/endpoints/users"
+import type { ApiEnvelope, ApiResult } from "@/types/api"
 
-// Function For Check If String Array
-const isStringArray = (value:unknown):value is string[] => Array.isArray(value) && value.every((item:unknown) => typeof item === "string")
+const HISTORY_LIMIT:number = 10 // Defines The History Limit
+
+const isStringArray = (value:unknown):value is string[] => Array.isArray(value) && value.every((item:unknown) => typeof item === "string") // Function For Check If String Array
 
 export default function UsersScreen() {
     const { t } = useTranslation() // Initializes The Translations
     const { logged_in_user } = useLoggedInUser() // Gets The Logged In User
     const auth_sheet = useAuthSheet() // Opens The Login Sheet
+
     const [search, setSearch] = useState<string>("") // Stores The Search
     const [history, setHistory] = useState<string[]|null>(null) // Stores The History (Null Until Loaded From Storage)
     const [busy_user_id, setBusyUserId] = useState<number|null>(null) // Stores The Busy User ID
@@ -34,23 +38,22 @@ export default function UsersScreen() {
 
     // Initializes The Load Of The History
     useEffect(() => {
-        getStoredJson("searched_users_history", isStringArray, []).then(setHistory)
+        getStoredJson("searched_users_history", isStringArray, []).then(setHistory) // Gets The Searched Users History
     }, [])
 
-    // Suggestions Load Once After The History (Later History Changes Don't Reorder The List Under The Finger)
-    const suggestions = useApiQuery("users:first", (signal:AbortSignal) => loadFirstUsers(history ?? [], signal), { is_enabled: history !== null }) // Gets The Suggestions
-    const results = useApiQuery(`users:search:${query}`, (signal:AbortSignal) => searchUsers(query, signal), { is_enabled: is_searching }) // Gets The Results
-    const active = is_searching ? results : suggestions // Gets The Active
+    const suggestions: UseApiQueryResult<ApiEnvelope & {users:SearchedUser[]}> = useApiQuery("users:first", (signal:AbortSignal) => loadFirstUsers(history ?? [], signal), { is_enabled: history !== null }) // Gets The Suggestions
+    const results:UseApiQueryResult<ApiEnvelope & {users:SearchedUser[]}> = useApiQuery(`users:search:${query}`, (signal:AbortSignal) => searchUsers(query, signal), { is_enabled: is_searching }) // Gets The Results
+    const active:UseApiQueryResult<ApiEnvelope & {users:SearchedUser[]}> = is_searching ? results : suggestions // Gets The Active
 
     const users:SearchedUser[] = (active.state.data?.users ?? []).filter((user:SearchedUser) => user.id !== logged_in_user?.id) // Gets The Users
-    const is_waiting:boolean = search.trim() !== query // Typing, Debounce Not Finished Yet
+    const is_waiting:boolean = search.trim() !== query // Checks If It Is Waiting
 
     // Function For Open A Profile (And Remember It)
     const openUser = (user:SearchedUser):void => {
         const next_history:string[] = [user.username, ...(history ?? []).filter((username:string) => username !== user.username)].slice(0, HISTORY_LIMIT) // Gets The Next History
         setHistory(next_history) // Sets The History
-        setStoredJson("searched_users_history", next_history) // Sets The Stored JSON
-        router.push({ pathname: "/profile/[username]", params: { username: user.username } })
+        setStoredJson("searched_users_history", next_history) // Sets The Searched Users History
+        router.push({ pathname: "/profile/[username]", params: { username: user.username } }) // Redirects To The User's Profile Page
     }
 
     // Function For Clear The History
@@ -59,14 +62,14 @@ export default function UsersScreen() {
         if(!is_confirmed) return
 
         setHistory([]) // Sets The History
-        await removeStoredValue("searched_users_history")
+        await removeStoredValue("searched_users_history") // Removes The Searched Users History
         haptics.light()
     }
 
-    // Function For Follow / Unfollow / Request A User
+    // Function For Toggle Follow
     const handleToggleFollow = async (user:SearchedUser):Promise<void> => {
         if(!logged_in_user) {
-            auth_sheet.open("login_form")
+            auth_sheet.open("login_form") // Opens The Login Form
             return
         }
 
@@ -83,11 +86,11 @@ export default function UsersScreen() {
         }
 
         setBusyUserId(user.id) // Sets The Busy User ID
-        const response = await toggleFollow(user.id) // Sends The Request
+        const toggle_follow_response:ApiResult<ApiEnvelope> = await toggleFollow(user.id) // Sends The Request To The Toggle Follow API
         setBusyUserId(null) // Sets The Busy User ID
 
-        if(!response.ok) {
-            showAlert(t("Chyba"), response.error.message)
+        if(!toggle_follow_response.ok) {
+            showAlert(t("Chyba"), toggle_follow_response.error.message) // Shows The Alert
             return
         }
 
@@ -97,12 +100,12 @@ export default function UsersScreen() {
 
         active.setData((previous) => previous ? {
             ...previous,
-            users: previous.users.map((one_user:SearchedUser) => one_user.id === user.id ? { ...one_user, ...next_flags, followers: Math.max(0, (one_user.followers ?? 0) + followers_delta) } : one_user),
+            users: previous.users.map((one_user:SearchedUser) => one_user.id === user.id ? { ...one_user, ...next_flags, followers: Math.max(0, (one_user.followers ?? 0) + followers_delta) } : one_user)
         } : previous)
     }
 
     // Function For Render The Follow Button
-    const renderFollowButton = (user:SearchedUser) => {
+    const renderFollowButton = (user:SearchedUser):JSX.Element => {
         const state:FollowState = getFollowState(user) // Gets The Follow State
         const is_busy:boolean = busy_user_id === user.id // Checks If It Is Busy
 
@@ -118,6 +121,7 @@ export default function UsersScreen() {
                 />
             )
         }
+
         if(state === "requested") {
             return (
                 <Button
@@ -131,6 +135,7 @@ export default function UsersScreen() {
                 />
             )
         }
+
         return (
             <Button
                 label = {t("Sledovať")}
@@ -176,6 +181,7 @@ export default function UsersScreen() {
 
             <View style = {styles.section_row}>
                 <Text variant = "label" color = "text_secondary">{is_searching ? t("Výsledky") : has_history ? t("Nedávno a navrhované") : t("Navrhovaní ľudia")}</Text>
+
                 {!is_searching && has_history &&
                     <Button
                         label = {t("Vymazať históriu")}
@@ -207,20 +213,26 @@ export default function UsersScreen() {
                 contentContainerStyle = {styles.list_content}
 
                 ListEmptyComponent = {
-                    is_loading ? <View style = {styles.skeletons}>{[0, 1, 2].map((index:number) => (
-                        <Skeleton
-                            key = {index}
-                            height = {52}
-                            radius = {radii.md}
+                    is_loading ? (
+                        <View style = {styles.skeletons}>
+                            {[0, 1, 2].map((index:number) => (
+                                <Skeleton
+                                    key = {index}
+                                    height = {52}
+                                    radius = {radii.md}
+                                />
+                            ))}
+                        </View>
+                    ) : active.state.status === "error" ? (
+                        <ErrorState error = {active.state.error} onRetry = {active.refetch} />
+                    ) : (
+                        <EmptyState
+                            icon = "user-slash"
+                            title = {is_searching ? t("Nikto sa nenašiel") : t("Zatiaľ tu nikto nie je")}
+                            message = {is_searching ? t("Skúste iné meno alebo kód priateľa.") : undefined}
+                            is_compact
                         />
-                    ))}</View>
-                    : active.state.status === "error" ? <ErrorState error = {active.state.error} onRetry = {active.refetch} />
-                    : <EmptyState
-                        icon = "user-slash"
-                        title = {is_searching ? t("Nikto sa nenašiel") : t("Zatiaľ tu nikto nie je")}
-                        message = {is_searching ? t("Skúste iné meno alebo kód priateľa.") : undefined}
-                        is_compact
-                    />
+                    )
                 }
             />
         </Screen>

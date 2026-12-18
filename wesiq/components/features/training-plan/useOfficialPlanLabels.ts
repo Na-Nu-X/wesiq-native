@@ -1,14 +1,12 @@
-// Labels Of Official Plan Tags (Goals And Target Muscles), Shared By The Category Chips And The Plan Cards
-
 import { useTranslation } from "react-i18next"
 
 // Function For Turn An Unknown Server Tag Into Readable Text ("lower_back" → "Lower back")
 const prettifyTag = (tag:string):string => {
-    const text:string = tag.replace(/[_-]+/g, " ").trim() // Replaces The Separators
+    const text:string = tag.replace(/[_-]+/g, " ").trim() // Gets The Text
     return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-// Function For Get The Translated Label Of A Tag (Keys Are Normalized Tags, E.g. "full_body")
+// Function For Get The Official Plan Labels
 export function useOfficialPlanLabels() {
     const { t } = useTranslation() // Initializes The Translations
 
@@ -35,11 +33,11 @@ export function useOfficialPlanLabels() {
         hypertrophy: t("Hypertrofia"),
         strength: t("Sila"),
         endurance: t("Vytrvalosť"),
-        fat_loss: t("Chudnutie")
+        fat_loss: t("Chudnutie"),
+        general_fitness: t("Všeobecná kondícia")
     }
 
-    // Function For Get The Label Of A Tag
-    const getTagLabel = (tag:string):string => tag_labels[tag.trim().toLowerCase().replace(/[\s-]+/g, "_")] ?? prettifyTag(tag)
+    const getTagLabel = (tag:string):string => tag_labels[tag.trim().toLowerCase().replace(/[\s-]+/g, "_")] ?? prettifyTag(tag) // Function For Get The Label Of A Tag
 
     return { getTagLabel }
 }

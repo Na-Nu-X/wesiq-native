@@ -1,11 +1,10 @@
-// One-Time Code Input: One Real Text Field Under Separate Digit Boxes (Paste And SMS / Email Autofill Work Natively)
-
 import { useRef, useState } from "react"
 import { Platform, Pressable, StyleSheet, TextInput, View } from "react-native"
 import { Text } from "@/components/ui"
 import { colors, radii, spacing } from "@/theme"
 
-import type { ComponentRef } from "react"
+import type { TextInputInstance } from "react-native"
+import type { ComponentRef, RefObject } from "react"
 
 interface CodeInputProps {
     value:string,
@@ -15,11 +14,17 @@ interface CodeInputProps {
     accessibility_label:string
 }
 
-export default function CodeInput({ value, onChange, length = 6, has_error = false, accessibility_label }:CodeInputProps) {
-    const input_reference = useRef<ComponentRef<typeof TextInput>>(null) // Stores The Input Reference
-    const [is_focused, setIsFocused] = useState<boolean>(false) // Stores If It Is Focused
+export default function CodeInput({ 
+    value, 
+    onChange, 
+    length = 6, 
+    has_error = false, 
+    accessibility_label 
+}:CodeInputProps) {
+    const input_reference:RefObject<TextInputInstance|null> = useRef<ComponentRef<typeof TextInput>>(null) // Stores The Input Reference
+    const [is_focused, setIsFocused] = useState<boolean>(false) // Stores The Information If It Is Focused
 
-    const active_index:number = Math.min(value.length, length - 1) // Gets The Box With The Caret
+    const active_index:number = Math.min(value.length, length - 1) // Gets The Active Index
 
     return (
         <Pressable
@@ -84,11 +89,11 @@ const styles = StyleSheet.create({
     box: {
         flex: 1,
         maxWidth: 54,
-        aspectRatio: 0.85, // Slightly Taller Than Wide, Scales Down On Narrow Phones
+        aspectRatio: 0.85,
         maxHeight: 64,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: colors.surface_raised, // Lighter Than The Screen, So Empty Boxes Stay Visible
+        backgroundColor: colors.surface_raised,
         borderWidth: 1.5,
         borderColor: colors.border_strong,
         borderRadius: radii.md,
@@ -137,7 +142,7 @@ const styles = StyleSheet.create({
         left: 0,
         right: 0,
         bottom: 0,
-        opacity: 0.011, // Stays Focusable And Tappable (Fully Transparent Inputs Lose Autofill On Some Platforms)
+        opacity: 0.011,
         color: "transparent",
         fontSize: 1,
     },

@@ -6,7 +6,7 @@ import { saveSession } from "@/lib/api/session"
 
 import type { ApiEnvelope, ApiResult } from "@/types/api"
 
-interface LoginResponse extends ApiEnvelope {
+export interface LoginResponse extends ApiEnvelope {
     access:string,
     refresh:string
 }

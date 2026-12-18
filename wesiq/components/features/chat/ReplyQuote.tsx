@@ -1,5 +1,3 @@
-// Quoted Message Of A Reply: Inside A Bubble (Tap Jumps To The Original) And Above The Composer While Replying
-
 import { Pressable, StyleSheet, View } from "react-native"
 import { useTranslation } from "react-i18next"
 import { Icon, Text } from "@/components/ui"
@@ -10,43 +8,54 @@ import i18n from "@/lib/i18n"
 import type { IconName } from "@/components/ui"
 import type { ChatMessage, ChatReplyPreview } from "@/types/models"
 
-// Function For Turn A Loaded Message Into The Same Preview The Server Sends (Mock Echo, Composer)
+// Function For Turn A Loaded Message Into The Preview
 export const toReplyPreview = (message:ChatMessage):ChatReplyPreview => ({
     id: message.id,
     message_type: message.message_type ?? "text",
     content: message.content,
     has_attachments: message.attachments.length > 0,
-    sender: message.sender ? { id: message.sender.id, username: message.sender.username } : null,
+    sender: message.sender ? { id: message.sender.id, username: message.sender.username } : null
 })
 
-// Function For The Text And Icon Of A Quoted Message (Messages Without Text Get A Label)
+// Function For Get The Reply Summary
 export const getReplySummary = (reply:ChatReplyPreview):{ text:string, icon:IconName|null } => {
     switch(reply.message_type) {
         case "voice": return { text: i18n.t("Hlasová správa"), icon: "microphone" }
         case "post": return { text: i18n.t("Zdieľaný príspevok"), icon: "images" }
         case "article": return { text: i18n.t("Zdieľaný článok"), icon: "newspaper" }
-        case "poll": return { text: reply.content || i18n.t("Anketa"), icon: "square-poll-vertical" } // The Content Is The Question
+        case "poll": return { text: reply.content || i18n.t("Anketa"), icon: "square-poll-vertical" }
         default: break
     }
 
     if(reply.content) return { text: reply.content, icon: reply.has_attachments ? "paperclip" : null }
+
     return { text: i18n.t("Príloha"), icon: "paperclip" }
 }
 
 interface ReplyQuoteProps {
     reply:ChatReplyPreview,
     current_user_id:number|null,
-    variant:"own"|"other"|"composer", // Own Bubble (Blue), Incoming Bubble, Or The Banner Above The Composer
+    variant:"own"|"other"|"composer",
     onPress?:() => void
 }
 
-export default function ReplyQuote({ reply, current_user_id, variant, onPress }:ReplyQuoteProps) {
+export default function ReplyQuote({ 
+    reply, 
+    current_user_id, 
+    variant, 
+    onPress 
+}:ReplyQuoteProps) {
     const { t } = useTranslation() // Initializes The Translations
 
     const is_own_bubble:boolean = variant === "own" // Checks If It Is Own Bubble
-    const is_mine:boolean = reply.sender !== null && reply.sender.id === current_user_id // The Quoted Message Was Written By The Logged In User
+    const is_mine:boolean = reply.sender !== null && reply.sender.id === current_user_id // Checks If The Message Was Written By The Logged In User
     const sender_name:string = is_mine ? t("Vy") : reply.sender ? formatUsername(reply.sender.username) : "" // Gets The Sender Name
-    const summary = getReplySummary(reply) // Gets The Summary
+
+    // Gets The Summary
+    const summary:{
+        text:string,
+        icon:any
+    } = getReplySummary(reply) 
 
     // Gets The Title
     const title:string = variant === "composer"
@@ -75,6 +84,7 @@ export default function ReplyQuote({ reply, current_user_id, variant, onPress }:
                             color = {is_own_bubble ? "on_primary" : "text_muted"}
                         />
                     }
+
                     <Text
                         variant = "caption"
                         color = {is_own_bubble ? "on_primary" : "text_secondary"}
@@ -88,9 +98,24 @@ export default function ReplyQuote({ reply, current_user_id, variant, onPress }:
         </>
     )
 
-    const container_style = [styles.container, variant === "own" ? styles.container_own : variant === "other" ? styles.container_other : styles.container_composer] // Gets The Container Style
+    // Gets The Container Style
+    const container_style:({
+        flexDirection:"row",
+        overflow:"hidden",
+        borderRadius:10
+    }|{
+        backgroundColor:string,
+        marginHorizontal:number
+    }|{
+        flex:number,
+        backgroundColor:string
+    })[] = [styles.container, variant === "own" ? styles.container_own : variant === "other" ? styles.container_other : styles.container_composer] 
 
-    if(!onPress) return <View style = {container_style}>{content}</View>
+    if(!onPress) {
+        return (
+            <View style = {container_style}>{content}</View>
+        )
+    }
 
     return (
         <Pressable

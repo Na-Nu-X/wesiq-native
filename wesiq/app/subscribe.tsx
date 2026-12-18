@@ -1,7 +1,5 @@
-// Subscription Plans: Compare Free, Basic And Premium, Buy Or Restore
-
 import { useEffect, useState } from "react"
-import { Pressable, PressableStateCallbackType, StyleSheet, View } from "react-native"
+import { Pressable, StyleSheet, View } from "react-native"
 import { useTranslation } from "react-i18next"
 import { Button, Card, Header, Icon, Screen, Skeleton, Text } from "@/components/ui"
 import { colors, radii, spacing } from "@/theme"
@@ -9,13 +7,16 @@ import { haptics } from "@/lib/haptics"
 import { showAlert } from "@/lib/alert"
 import { formatDuration, formatMegabytes } from "@/lib/format"
 import { getActiveSubscriptionPlan } from "@/lib/subscription"
-import { are_purchases_supported, getPlanPackages, PaidPlan, purchasePackage, restorePurchases } from "@/lib/purchases"
+import { are_purchases_supported, getPlanPackages, purchasePackage, restorePurchases } from "@/lib/purchases"
 import { useLoggedInUser } from "@/contexts/LoggedInUserContext"
 import { useAuthSheet } from "@/components/features/auth/AuthSheetProvider"
 import { syncSubscription } from "@/lib/api/endpoints/account"
-import { getMediaLimits, MediaLimits } from "@/components/features/upload-post/mediaRules"
+import { getMediaLimits } from "@/components/features/upload-post/mediaRules"
 import LegalLinks from "@/components/features/legal/LegalLinks"
 
+import type { PressableStateCallbackType } from "react-native"
+import type { PaidPlan } from "@/lib/purchases"
+import type { MediaLimits } from "@/components/features/upload-post/mediaRules"
 import type { PurchasesPackage } from "react-native-purchases"
 import type { IconName } from "@/components/ui"
 import type { SubscriptionPlan } from "@/types/models"
@@ -33,9 +34,10 @@ export default function SubscribeScreen() {
     const current_plan:SubscriptionPlan = getActiveSubscriptionPlan(logged_in_user) // Gets The Current Plan
     const user_id:number|null = logged_in_user?.id ?? null // Gets The User ID
 
-    // Initializes The Load Of The Store Prices (Again After Login, Because The Store Is Configured Per User)
+    // Initializes The Load Of The Store Prices
     useEffect(() => {
         let is_active:boolean = true // Checks If It Is Active
+
         getPlanPackages().then((loaded) => { if(is_active) setPackages(loaded) })
 
         return () => {
@@ -49,16 +51,16 @@ export default function SubscribeScreen() {
     const plan_names:Record<SubscriptionPlan, string> = {
         free: t("Zadarmo"),
         basic: t("Základné"),
-        premium: t("Prémiové"),
+        premium: t("Prémiové")
     }
 
     // Gets The Plan Descriptions
     const plan_descriptions:Record<PaidPlan, string> = {
         basic: t("Vážime si Vašu podporu, ktorá nám pomáha držať aplikáciu pri živote."),
-        premium: t("Pre náročných používateľov, ktorí chcú z aplikácie vyťažiť absolútne maximum."),
+        premium: t("Pre náročných používateľov, ktorí chcú z aplikácie vyťažiť absolútne maximum.")
     }
 
-    // Function For Get The Benefits Of A Plan (Limits Come From The Same Rules As The Upload)
+    // Function For Get The Benefits Of A Plan
     const getBenefits = (plan:SubscriptionPlan):{ icon:IconName, label:string }[] => {
         const limits:MediaLimits = getMediaLimits(plan) // Gets The Limits
 
@@ -67,38 +69,38 @@ export default function SubscribeScreen() {
             { icon: "image", label: t("Obrázky do {{size}}", { size: formatMegabytes(limits.max_image_bytes) }) },
             { icon: "film", label: t("Videá do {{size}}", { size: formatMegabytes(limits.max_video_bytes) }) },
             { icon: "clock", label: t("Videá dlhé až {{duration}}", { duration: formatDuration(limits.max_video_seconds) }) },
-            { icon: "wand-magic-sparkles", label: plan === "premium" ? t("Najlepšia kvalita obrázkov a videí") : t("Lepšia kvalita obrázkov a videí") },
+            { icon: "wand-magic-sparkles", label: plan === "premium" ? t("Najlepšia kvalita obrázkov a videí") : t("Lepšia kvalita obrázkov a videí") }
         ]
     }
 
     // Function For Buy The Selected Plan
     const purchase = async ():Promise<void> => {
         if(!logged_in_user) {
-            auth_sheet.open("login_form")
+            auth_sheet.open("login_form") // Opens The Login Form
             return
         }
 
-        const store_package:PurchasesPackage|undefined = packages?.[selected_plan] // Gets The Package
+        const store_package:PurchasesPackage|undefined = packages?.[selected_plan] // Gets The Store Package
 
         if(!store_package) {
-            showAlert(t("Chyba"), t("Predplatné sa momentálne nedá kúpiť. Skúste to neskôr."))
+            showAlert(t("Chyba"), t("Predplatné sa momentálne nedá kúpiť. Skúste to neskôr.")) // Shows The Alert
             return
         }
 
         setBusyAction("purchase") // Sets The Busy Action
         const result = await purchasePackage(store_package, selected_plan, logged_in_user.id) // Opens The Store
-        if(result.status === "purchased") await syncSubscription() // Updates The Plan On The Server Right Away (The Webhook Also Follows)
+        if(result.status === "purchased") await syncSubscription() // Updates The Plan On The Server
         setBusyAction(null) // Sets The Busy Action
 
         if(result.status === "cancelled") return
 
         if(result.status === "error") {
-            showAlert(t("Chyba"), t("Pri nákupe predplatného nastala chyba."))
+            showAlert(t("Chyba"), t("Pri nákupe predplatného nastala chyba.")) // Shows The Alert
             return
         }
 
         haptics.success()
-        showAlert(t("Úspech"), t("Ďakujeme, predplatné bolo úspešne kúpené!"))
+        showAlert(t("Úspech"), t("Ďakujeme, predplatné bolo úspešne kúpené!")) // Shows The Alert
         refreshLoggedInUser() // Loads The New Subscription
     }
 
@@ -107,21 +109,21 @@ export default function SubscribeScreen() {
         if(!logged_in_user) return
 
         setBusyAction("restore") // Sets The Busy Action
-        const has_subscription:boolean|null = await restorePurchases(logged_in_user.id) // Asks The Store
-        if(has_subscription) await syncSubscription() // Updates The Plan On The Server Right Away
+        const has_subscription:boolean|null = await restorePurchases(logged_in_user.id) // Checks If The User Has Subscription
+        if(has_subscription) await syncSubscription() // Updates The Plan On The Server
         setBusyAction(null) // Sets The Busy Action
 
         if(has_subscription === null) {
-            showAlert(t("Chyba"), t("Nákupy sa nepodarilo obnoviť."))
+            showAlert(t("Chyba"), t("Nákupy sa nepodarilo obnoviť.")) // Shows The Alert
             return
         }
 
         if(has_subscription) {
             haptics.success()
-            refreshLoggedInUser()
+            refreshLoggedInUser() // Refreshes The Logged In User
         }
 
-        showAlert(has_subscription ? t("Úspech") : t("Žiadne nákupy"), has_subscription ? t("Predplatné bolo obnovené.") : t("Nenašli sa žiadne predplatné na obnovenie."))
+        showAlert(has_subscription ? t("Úspech") : t("Žiadne nákupy"), has_subscription ? t("Predplatné bolo obnovené.") : t("Nenašli sa žiadne predplatné na obnovenie.")) // Shows The Alert
     }
 
     const is_current_selected:boolean = current_plan === selected_plan // Checks If It Is Current Selected
@@ -160,11 +162,14 @@ export default function SubscribeScreen() {
             has_glow
         >
             <View style = {styles.hero}>
-                <View style = {styles.hero_icon}><Icon
-                    name = "crown"
-                    size = {28}
-                    color = "premium"
-                /></View>
+                <View style = {styles.hero_icon}>
+                    <Icon
+                        name = "crown"
+                        size = {28}
+                        color = "premium"
+                    />
+                </View>
+
                 <Text
                     variant = "title"
                     align = "center"
@@ -172,6 +177,7 @@ export default function SubscribeScreen() {
                 >
                     {t("Získajte viac z Wesiq")}
                 </Text>
+
                 <Text
                     variant = "body"
                     color = "text_secondary"
@@ -192,11 +198,11 @@ export default function SubscribeScreen() {
                         size = {18}
                         color = "success"
                     />
+
                     <Text variant = "body_strong" style = {styles.flex}>{t("Máte aktívne predplatné: {{plan}}", { plan: plan_names[current_plan] })}</Text>
                 </Card>
             )}
 
-            {/* ---------- Plans ---------- */}
             <View style = {styles.plans} accessibilityRole = "radiogroup">
                 {PLANS.map((plan:PaidPlan) => {
                     const is_selected:boolean = selected_plan === plan // Checks If It Is Selected
@@ -204,10 +210,12 @@ export default function SubscribeScreen() {
                     return (
                         <Pressable
                             key = {plan}
+
                             onPress = {() => {
                                 haptics.selection()
                                 setSelectedPlan(plan) // Sets The Selected Plan
                             }}
+
                             accessibilityRole = "radio"
                             accessibilityState = {{ checked: is_selected }}
                             accessibilityLabel = {`${plan_names[plan]}, ${getPrice(plan) ?? "-"} ${t("mesačne")}`}
@@ -219,12 +227,15 @@ export default function SubscribeScreen() {
                                         <View style = {styles.radio_dot} />
                                     }
                                 </View>
+
                                 <Text variant = "heading" style = {styles.flex}>{plan_names[plan]}</Text>
+
                                 {plan === "premium" &&
                                     <View style = {styles.badge}>
                                         <Text variant = "caption" color = "premium">{t("Najviac možností")}</Text>
                                     </View>
                                 }
+
                                 {current_plan === plan &&
                                     <View style = {styles.badge_current}>
                                         <Text variant = "caption" color = "success">{t("Aktuálny")}</Text>
@@ -235,11 +246,16 @@ export default function SubscribeScreen() {
                             <Text variant = "callout" color = "text_secondary">{plan_descriptions[plan]}</Text>
 
                             <View style = {styles.price_row}>
-                                {is_loading_prices ? <Skeleton
-                                    width = {80}
-                                    height = {28}
-                                    radius = {radii.sm}
-                                /> : <Text variant = "title" is_tabular>{getPrice(plan) ?? "-"}</Text>}
+                                {is_loading_prices ? (
+                                    <Skeleton
+                                        width = {80}
+                                        height = {28}
+                                        radius = {radii.sm}
+                                    />
+                                ) : (
+                                    <Text variant = "title" is_tabular>{getPrice(plan) ?? "-"}</Text>
+                                )}
+
                                 <Text variant = "callout" color = "text_muted">/ {t("mesiac")}</Text>
                             </View>
 
@@ -251,6 +267,7 @@ export default function SubscribeScreen() {
                                             size = {13}
                                             color = {is_selected ? "primary" : "text_muted"}
                                         />
+
                                         <Text variant = "callout" style = {styles.flex}>{benefit.label}</Text>
                                     </View>
                                 ))}
@@ -260,9 +277,9 @@ export default function SubscribeScreen() {
                 })}
             </View>
 
-            {/* ---------- Free Plan For Comparison ---------- */}
             <Card padding = "md" style = {styles.free}>
                 <Text variant = "label" color = "text_secondary">{t("Zadarmo")}</Text>
+
                 <Text variant = "caption" color = "text_muted">
                     {(() => {
                         const limits:MediaLimits = getMediaLimits("free") // Gets The Free Limits
@@ -280,6 +297,7 @@ export default function SubscribeScreen() {
                     >
                         {t("Predplatné sa obnovuje automaticky každý mesiac. Zrušiť ho môžete kedykoľvek v nastaveniach obchodu.")}
                     </Text>
+
                     <LegalLinks />
                 </View>
             ) : (
@@ -293,6 +311,7 @@ export default function SubscribeScreen() {
                         size = {18}
                         color = "primary"
                     />
+
                     <Text
                         variant = "callout"
                         color = "text_secondary"

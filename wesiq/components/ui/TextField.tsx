@@ -1,11 +1,15 @@
-import { ComponentRef, forwardRef, ReactNode, useState } from "react"
-import { Platform, StyleProp, StyleSheet, TextInput, TextInputProps, View, ViewStyle } from "react-native"
+import { forwardRef, useState } from "react"
+import { Platform, StyleSheet, TextInput, View } from "react-native"
 import { useTranslation } from "react-i18next"
 import { colors, fonts, layout, radii, spacing, typography } from "@/theme"
 import Text from "./Text"
-import Icon, { IconName } from "./Icon"
+import Icon from "./Icon"
 import IconButton from "./IconButton"
 import { useRevealFocusedInput } from "./SheetScroll"
+
+import type { ComponentRef, ReactNode } from "react"
+import type { StyleProp, TextInputProps, ViewStyle } from "react-native"
+import type { IconName } from "./Icon"
 
 export interface TextFieldProps extends Omit<TextInputProps, "style"|"placeholderTextColor"|"editable"> {
     label?:string,
@@ -16,7 +20,7 @@ export interface TextFieldProps extends Omit<TextInputProps, "style"|"placeholde
     is_disabled?:boolean,
     is_counter_visible?:boolean, // Shows "length / maxLength"
     multiline_min_height?:number, // Starting Height Of A Multiline Field (Grows With The Text)
-    trailing?:ReactNode, // Content At The End Of The Field (E.g. A Clear Button), The Text Stops Before It
+    trailing?:ReactNode, // Content At The End Of The Field (For Example A Clear Button), The Text Stops Before It
     container_style?:StyleProp<ViewStyle>
 }
 

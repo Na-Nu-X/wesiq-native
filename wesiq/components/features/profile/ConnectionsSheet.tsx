@@ -1,24 +1,24 @@
-// Followers / Following / Follow Requests In One Sheet With Tabs And Search
-
 import { useMemo, useState } from "react"
-import { FlatList, ListRenderItemInfo, StyleSheet, View } from "react-native"
+import { FlatList, StyleSheet, View } from "react-native"
 import { router } from "expo-router"
 import { useTranslation } from "react-i18next"
 import { Button, Divider, EmptyState, IconButton, SegmentedControl, Sheet, TextField, UserRow } from "@/components/ui"
 import { spacing } from "@/theme"
 import { haptics } from "@/lib/haptics"
 import { confirmAction, showAlert } from "@/lib/alert"
-import { approveFollowRequest, FollowState, getFollowState, getToggledFollowFlags, rejectFollowRequest, removeFollower, toggleFollow } from "@/lib/api/endpoints/users"
+import { approveFollowRequest, getFollowState, getToggledFollowFlags, rejectFollowRequest, removeFollower, toggleFollow } from "@/lib/api/endpoints/users"
 import { formatUsername } from "@/lib/format"
 
+import type { ListRenderItemInfo } from "react-native"
+import type { FollowRelationFlags, FollowState } from "@/lib/api/endpoints/users"
 import type { SegmentOption } from "@/components/ui"
 import type { ApiEnvelope, ApiResult } from "@/types/api"
-import type { FollowRequest, LoggedInUser, Profile, UserListItem } from "@/types/models"
+import type { FollowerRelation, FollowingRelation, FollowRequest, LoggedInUser, Profile, UserListItem } from "@/types/models"
 
 export type ConnectionsTab = "followers"|"following"|"requests"
 
 export interface ConnectionsSheetProps {
-    tab:ConnectionsTab|null, // Null = Closed
+    tab:ConnectionsTab|null,
     onTabChange:(tab:ConnectionsTab|null) => void,
     profile:Profile,
     logged_in_user:LoggedInUser|null,
@@ -29,28 +29,33 @@ export interface ConnectionsSheetProps {
 interface ConnectionRow {
     key:string,
     user:UserListItem,
-    follow_request_id?:number // Only On The Requests Tab
+    follow_request_id?:number
 }
 
-const SEARCH_THRESHOLD:number = 8 // The Search Field Is Shown From This Amount Of People
+const SEARCH_THRESHOLD:number = 8 // Defines The Search Threshold
 
 // Function For Check If A User Matches The Search
 const matchesSearch = (user:UserListItem, query:string):boolean => {
     if(!query) return true
-
     const haystack:string = `${user.username} ${user.first_name ?? ""} ${user.last_name ?? ""}`.toLowerCase() // Gets The Searchable Text
     return haystack.includes(query)
 }
 
-export default function ConnectionsSheet({ tab, onTabChange, profile, logged_in_user, onProfileUpdate, onLoggedInUserUpdate }:ConnectionsSheetProps) {
+export default function ConnectionsSheet({ 
+    tab, 
+    onTabChange, 
+    profile, 
+    logged_in_user, 
+    onProfileUpdate, 
+    onLoggedInUserUpdate 
+}:ConnectionsSheetProps) {
     const { t } = useTranslation() // Initializes The Translations
 
     const [search_query, setSearchQuery] = useState<string>("") // Stores The Search Query
-    const [busy_keys, setBusyKeys] = useState<ReadonlySet<string>>(new Set()) // Stores The Rows With A Running Request
-
-    // Keeps The Last Tab While The Sheet Animates Closed (Adjusted During Render)
+    const [busy_keys, setBusyKeys] = useState<ReadonlySet<string>>(new Set()) // Stores The Busy Keys (With A Running Request)
     const [shown_tab, setShownTab] = useState<ConnectionsTab>(tab ?? "followers") // Stores The Shown Tab
-    if(tab !== null && tab !== shown_tab) setShownTab(tab)
+
+    if(tab !== null && tab !== shown_tab) setShownTab(tab) // Sets The Shown Tab
 
     const is_own_profile:boolean = logged_in_user !== null && logged_in_user.id === profile.id // Stores The Information If The Profile Belongs To The Logged In User
     const follow_requests:FollowRequest[] = is_own_profile ? (logged_in_user?.follow_requests ?? []) : [] // Gets The Follow Requests
@@ -60,22 +65,44 @@ export default function ConnectionsSheet({ tab, onTabChange, profile, logged_in_
     const tab_options:SegmentOption<ConnectionsTab>[] = [
         { value: "followers", label: t("Sledovatelia") },
         { value: "following", label: is_own_profile ? t("Sleduješ") : t("Sleduje") },
-        ...(has_requests_tab ? [{ value: "requests" as const, label: t("Žiadosti"), badge: follow_requests.length }] : []),
+        ...(has_requests_tab ? [{ value: "requests" as const, label: t("Žiadosti"), badge: follow_requests.length }] : [])
     ]
 
     const active_tab:ConnectionsTab = shown_tab === "requests" && !has_requests_tab ? "followers" : shown_tab // Gets The Active Tab
 
     // Gets The Rows Of The Active Tab
     const all_rows:ConnectionRow[] = useMemo(() => {
-        if(active_tab === "followers") return profile.followers.map((relation) => ({ key: `follower_${relation.from_user.id}`, user: relation.from_user }))
-        if(active_tab === "following") return profile.following.map((relation) => ({ key: `following_${relation.to_user.id}`, user: relation.to_user }))
-        return follow_requests.map((request:FollowRequest) => ({ key: `request_${request.id}`, user: request.from_user, follow_request_id: request.id }))
+        if(active_tab === "followers") {
+            return (
+                profile.followers.map((one_follower:FollowerRelation) => ({ 
+                    key: `follower_${one_follower.from_user.id}`, 
+                    user: one_follower.from_user 
+                }))
+            )
+        }
+
+        if(active_tab === "following") {
+            return (
+                profile.following.map((one_following:FollowingRelation) => ({ 
+                    key: `following_${one_following.to_user.id}`, 
+                    user: one_following.to_user 
+                }))
+            )
+        }
+
+        return (
+            follow_requests.map((one_follow_request:FollowRequest) => ({ 
+                key: `request_${one_follow_request.id}`, 
+                user: one_follow_request.from_user, 
+                follow_request_id: one_follow_request.id 
+            }))
+        )
     }, [active_tab, profile.followers, profile.following, follow_requests])
 
     const normalized_query:string = search_query.trim().toLowerCase() // Gets The Normalized Query
-    const rows:ConnectionRow[] = all_rows.filter((row:ConnectionRow) => matchesSearch(row.user, normalized_query)) // Gets The Filtered Rows
+    const rows:ConnectionRow[] = all_rows.filter((one_row:ConnectionRow) => matchesSearch(one_row.user, normalized_query)) // Gets The Filtered Rows
 
-    // Function For Run A Row Action (Prevents Double Taps, Shows Errors)
+    // Function For Run A Row Action
     const runRowAction = async (row_key:string, request:() => Promise<ApiResult<ApiEnvelope>>, onSuccess:() => void):Promise<void> => {
         if(busy_keys.has(row_key)) return
 
@@ -83,6 +110,7 @@ export default function ConnectionsSheet({ tab, onTabChange, profile, logged_in_
 
         const response:ApiResult<ApiEnvelope> = await request() // Sends The Request
 
+        // Sets The Busy Keys
         setBusyKeys((previous:ReadonlySet<string>) => {
             const next:Set<string> = new Set(previous) // Gets The Next
             next.delete(row_key)
@@ -91,7 +119,7 @@ export default function ConnectionsSheet({ tab, onTabChange, profile, logged_in_
 
         if(!response.ok) {
             haptics.error() // Plays The Error Haptic Feedback
-            showAlert(t("Chyba"), response.error.message)
+            showAlert(t("Chyba"), response.error.message) // Shows The Alert
             return
         }
 
@@ -99,24 +127,28 @@ export default function ConnectionsSheet({ tab, onTabChange, profile, logged_in_
         onSuccess()
     }
 
-    // Function For Remove A Follower (Own Profile Only)
+    // Function For Remove The Follower
     const handleRemoveFollower = async (row:ConnectionRow):Promise<void> => {
         // Checks If It Is Confirmed
         const is_confirmed:boolean = await confirmAction({
             title: t("Odstrániť sledovateľa?"),
             message: t("Používateľ {{username}} nebude upozornený, že ste ho odstránili.", { username: row.user.username }),
             confirm_label: t("Odstrániť"),
-            is_destructive: true,
+            is_destructive: true
         })
 
         if(!is_confirmed) return
 
         await runRowAction(row.key, () => removeFollower(row.user.id), () => {
-            onProfileUpdate({ ...profile, followers: profile.followers.filter((relation) => relation.from_user.id !== row.user.id) })
+            // Updates The Profile
+            onProfileUpdate({ 
+                ...profile, 
+                followers: profile.followers.filter((one_follower:FollowerRelation) => one_follower.from_user.id !== row.user.id) 
+            })
         })
     }
 
-    // Function For Follow / Unfollow / Request / Cancel Request
+    // Function For Handle Toggle Follow
     const handleToggleFollow = async (row:ConnectionRow):Promise<void> => {
         const state:FollowState = getFollowState(row.user) // Gets The Current State
 
@@ -126,18 +158,19 @@ export default function ConnectionsSheet({ tab, onTabChange, profile, logged_in_
                 title: t("Prestať sledovať {{username}}?", { username: row.user.username }),
                 message: row.user.private_account ? t("Ak je účet súkromný, budete musieť znova požiadať o sledovanie.") : undefined,
                 confirm_label: t("Prestať sledovať"),
-                is_destructive: true,
+                is_destructive: true
             })
 
             if(!is_confirmed) return
         }
 
         await runRowAction(row.key, () => toggleFollow(row.user.id), () => {
-            const next_flags = getToggledFollowFlags(row.user) // Gets The Next Flags
+            const next_flags:Required<Pick<FollowRelationFlags, "has_follow"|"has_pending_follow_request">> = getToggledFollowFlags(row.user) // Gets The Next Flags
 
+            // Updates The Profile
             onProfileUpdate({
                 ...profile,
-                following: profile.following.map((relation) => relation.to_user.id === row.user.id ? { ...relation, to_user: { ...relation.to_user, ...next_flags } } : relation),
+                following: profile.following.map((one_following:FollowingRelation) => one_following.to_user.id === row.user.id ? { ...one_following, to_user: { ...one_following.to_user, ...next_flags } } : one_following),
             })
         })
     }
@@ -164,13 +197,13 @@ export default function ConnectionsSheet({ tab, onTabChange, profile, logged_in_
         })
     }
 
-    // Function For Open A Profile From The List
+    // Function For Open The Profile
     const openProfile = (username:string):void => {
         onTabChange(null) // Closes The Sheet
-        router.push({ pathname: "/profile/[username]", params: { username } })
+        router.push({ pathname: "/profile/[username]", params: { username } }) // Redirects To The Profile Page
     }
 
-    // Function For Render The Row Actions
+    // Function For Render The Actions
     const renderActions = (row:ConnectionRow) => {
         const is_busy:boolean = busy_keys.has(row.key) // Stores The Information If A Request Runs
 
@@ -198,6 +231,7 @@ export default function ConnectionsSheet({ tab, onTabChange, profile, logged_in_
 
         if(active_tab === "followers") {
             if(!is_own_profile) return null
+
             return (
                 <Button
                     label = {t("Odstrániť")}
@@ -211,9 +245,9 @@ export default function ConnectionsSheet({ tab, onTabChange, profile, logged_in_
 
         if(!logged_in_user || row.user.id === logged_in_user.id) return null
 
-        const state:FollowState = getFollowState(row.user) // Gets The Follow State
+        const follow_state:FollowState = getFollowState(row.user) // Gets The Follow State
 
-        if(state === "following") {
+        if(follow_state === "following") {
             return (
                 <Button
                     label = {t("Sledujete")}
@@ -225,7 +259,8 @@ export default function ConnectionsSheet({ tab, onTabChange, profile, logged_in_
                 />
             )
         }
-        if(state === "requested") {
+
+        if(follow_state === "requested") {
             return (
                 <Button
                     label = {t("Požiadané")}
@@ -238,6 +273,7 @@ export default function ConnectionsSheet({ tab, onTabChange, profile, logged_in_
                 />
             )
         }
+
         return (
             <Button
                 label = {t("Sledovať")}
@@ -248,7 +284,7 @@ export default function ConnectionsSheet({ tab, onTabChange, profile, logged_in_
         )
     }
 
-    // Function For Render The Empty State
+    // Function For Render Empty
     const renderEmpty = () => {
         if(normalized_query) {
             return (
@@ -260,6 +296,7 @@ export default function ConnectionsSheet({ tab, onTabChange, profile, logged_in_
                 />
             )
         }
+
         if(active_tab === "requests") {
             return (
                 <EmptyState
@@ -270,6 +307,7 @@ export default function ConnectionsSheet({ tab, onTabChange, profile, logged_in_
                 />
             )
         }
+
         if(active_tab === "followers") {
             return (
                 <EmptyState
@@ -280,6 +318,7 @@ export default function ConnectionsSheet({ tab, onTabChange, profile, logged_in_
                 />
             )
         }
+
         return (
             <EmptyState
                 icon = "user-plus"
@@ -302,10 +341,12 @@ export default function ConnectionsSheet({ tab, onTabChange, profile, logged_in_
                 <SegmentedControl<ConnectionsTab>
                     options = {tab_options}
                     value = {active_tab}
+
                     onChange = {(next_tab:ConnectionsTab) => {
                         setSearchQuery("") // Sets The Search Query
                         onTabChange(next_tab)
                     }}
+
                     accessibility_label = {t("Zoznam ľudí")}
                 />
 

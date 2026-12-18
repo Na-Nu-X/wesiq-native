@@ -1,5 +1,3 @@
-// Day Picker For A Training Plan (Days Used By Other Plans Are Shown As Taken)
-
 import { ScrollView, StyleSheet, View } from "react-native"
 import { useTranslation } from "react-i18next"
 import { Chip, Text } from "@/components/ui"
@@ -12,12 +10,13 @@ import type { Day } from "@/types/models"
 interface DayPickerProps {
     value:Day|null,
     onChange:(day:Day|null) => void,
-    taken_days:ReadonlyMap<Day, string> // Day → Title Of The Plan That Uses It
+    taken_days:ReadonlyMap<Day, string>
 }
 
 export default function DayPicker({ value, onChange, taken_days }:DayPickerProps) {
     const { t } = useTranslation() // Initializes The Translations
-    const taken_title:string|undefined = value !== null ? taken_days.get(value) : undefined // Gets The Conflicting Plan
+    
+    const taken_title:string|undefined = value !== null ? taken_days.get(value) : undefined // Gets The Taken Title
 
     return (
         <View style = {styles.container}>
@@ -35,7 +34,7 @@ export default function DayPicker({ value, onChange, taken_days }:DayPickerProps
                 />
 
                 {WEEK_DAYS.map((day:Day) => {
-                    const other_plan:string|undefined = taken_days.get(day) // Gets The Plan Using The Day
+                    const other_plan:string|undefined = taken_days.get(day) // Gets The Other Plan
 
                     return (
                         <Chip

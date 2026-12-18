@@ -1,5 +1,3 @@
-// Share A Finished Workout With Friends (Description, Location, Photos / Videos, Allow Comments)
-
 import { useReducer, useRef } from "react"
 import { ScrollView, StyleSheet, View } from "react-native"
 import * as ImagePicker from "expo-image-picker"
@@ -13,15 +11,18 @@ import { toFormDataFile } from "@/lib/api/upload"
 import { shareFriendsActivity } from "@/lib/api/endpoints/activity"
 import { useLoggedInUser } from "@/contexts/LoggedInUserContext"
 import MediaTile, { TILE_HEIGHT, TILE_WIDTH } from "@/components/features/upload-post/MediaTile"
-import LocationField, { PostLocation } from "@/components/features/upload-post/LocationField"
+import LocationField from "@/components/features/upload-post/LocationField"
 import { makeUniqueName, toDraftMedia } from "@/components/features/upload-post/UploadPostSheet"
-import { DraftMedia, formatDuration, formatMegabytes, getMediaIssue, getMediaLimits, MAX_CAPTION_LENGTH, MAX_MEDIA_COUNT, MediaLimits } from "@/components/features/upload-post/mediaRules"
+import { formatDuration, formatMegabytes, getMediaIssue, getMediaLimits, MAX_CAPTION_LENGTH, MAX_MEDIA_COUNT } from "@/components/features/upload-post/mediaRules"
 import WorkoutSummary from "./WorkoutSummary"
 
-import type { ApiError } from "@/types/api"
+import type { PostLocation } from "@/components/features/upload-post/LocationField"
+import type { DraftMedia, MediaLimits } from "@/components/features/upload-post/mediaRules"
+import type { ApiError, ApiResult } from "@/types/api"
 import type { FriendActivityId, FriendActivityWorkout } from "@/types/models"
+import type { JSX, RefObject } from "react"
+import type { ShareActivityResponse } from "@/lib/api/endpoints/activity"
 
-// Workout Saved By new-activity/ That Can Be Shared (The Server Copies The Metrics From Its Own Record)
 export interface PublishableWorkout extends FriendActivityWorkout {
     activity_id:number
 }
@@ -57,40 +58,97 @@ const INITIAL_STATE:PublishState = {
     allow_comments: true,
     is_uploading: false,
     progress: 0,
-    error: null,
+    error: null
 }
 
-// Function For Update The Draft
+// Function For Publish The Reducer (Update The Draft)
 function publishReducer(state:PublishState, action:PublishAction):PublishState {
     switch(action.type) {
-        case "add_media": return { ...state, media: [...state.media, ...action.media].slice(0, MAX_MEDIA_COUNT) }
-        case "remove_media": return { ...state, media: state.media.filter((item:DraftMedia) => item.key !== action.key) }
+        case "add_media": 
+            return { 
+                ...state, 
+
+                media: [
+                    ...state.media, 
+                    ...action.media
+                ].slice(0, MAX_MEDIA_COUNT) 
+            }
+
+        case "remove_media": 
+            return { 
+                ...state, 
+                media: state.media.filter((one_media:DraftMedia) => one_media.key !== action.key) 
+            }
 
         case "move_media": {
-            const index:number = state.media.findIndex((item:DraftMedia) => item.key === action.key) // Gets The Current Index
+            const index:number = state.media.findIndex((one_media:DraftMedia) => one_media.key === action.key) // Gets The Current Index
             const target:number = index + action.direction // Gets The Target Index
+
             if(index === -1 || target < 0 || target >= state.media.length) return state
 
             const media:DraftMedia[] = [...state.media] // Gets The Media
             const [moved] = media.splice(index, 1) // Gets The Moved Media
             if(moved) media.splice(target, 0, moved)
-            return { ...state, media }
+
+            return { 
+                ...state, 
+                media 
+            }
         }
 
-        case "update_media": return { ...state, media: state.media.map((item:DraftMedia) => item.key === action.key ? { ...item, ...action.changes } : item) }
-        case "set_description": return { ...state, description: action.description.slice(0, MAX_CAPTION_LENGTH) }
-        case "set_location": return { ...state, location: action.location }
-        case "set_allow_comments": return { ...state, allow_comments: action.value }
-        case "upload_started": return { ...state, is_uploading: true, progress: 0, error: null }
-        case "upload_progress": return { ...state, progress: action.progress }
-        case "upload_failed": return { ...state, is_uploading: false, error: action.error }
-        case "reset": return INITIAL_STATE
+        case "update_media": 
+            return { 
+                ...state, 
+                media: state.media.map((one_media:DraftMedia) => one_media.key === action.key ? { ...one_media, ...action.changes } : one_media) 
+            }
+
+        case "set_description": 
+            return { 
+                ...state, 
+                description: action.description.slice(0, MAX_CAPTION_LENGTH) 
+            }
+
+        case "set_location": 
+            return { 
+                ...state, 
+                location: action.location 
+            }
+
+        case "set_allow_comments": 
+            return { 
+                ...state, 
+                allow_comments: action.value 
+            }
+
+        case "upload_started": 
+            return { 
+                ...state, 
+                is_uploading: true, 
+                progress: 0, 
+                error: null 
+            }
+
+        case "upload_progress": 
+            return { 
+                ...state, 
+                progress: action.progress 
+            }
+
+        case "upload_failed": 
+            return { 
+                ...state, 
+                is_uploading: false, 
+                error: action.error 
+            }
+
+        case "reset": 
+            return INITIAL_STATE
     }
 }
 
 interface PublishActivitySheetProps {
     visible:boolean,
-    workout:PublishableWorkout|null, // Null = Closed (Only A Finished Workout Can Be Shared)
+    workout:PublishableWorkout|null,
     onClose:() => void,
     onPublished:(activity_id:FriendActivityId) => void
 }
@@ -98,22 +156,21 @@ interface PublishActivitySheetProps {
 export default function PublishActivitySheet({ visible, workout, onClose, onPublished }:PublishActivitySheetProps) {
     const { t } = useTranslation() // Initializes The Translations
     const { logged_in_user } = useLoggedInUser() // Gets The Logged In User
+
     const [state, dispatch] = useReducer(publishReducer, INITIAL_STATE) // Stores The Draft
-    const upload_controller = useRef<AbortController|null>(null) // Cancels The Upload
+    const upload_controller:RefObject<AbortController|null> = useRef<AbortController|null>(null) // Stores The Upload Controller
 
     const limits:MediaLimits = getMediaLimits(getActiveSubscriptionPlan(logged_in_user)) // Gets The Upload Limits
     const has_invalid_media:boolean = state.media.some((item:DraftMedia) => getMediaIssue(item, limits) !== null) // Stores The Information If Some Media Can't Be Uploaded
     const can_publish:boolean = workout !== null && !has_invalid_media // Stores The Information If There Is Something Valid To Share
-    const is_dirty:boolean = state.media.length > 0 || state.description.trim().length > 0 || state.location.name.length > 0 // Stores The Information If There Is Something To Lose
+    const is_dirty:boolean = state.media.length > 0 || state.description.trim().length > 0 || state.location.name.length > 0 // Stores The Information If There Is Something To Discard
 
-    // ---------- Media ----------
+    const getUsedNames = ():Set<string> => new Set(state.media.flatMap((one_media:DraftMedia) => [one_media.file_name, one_media.cover?.file_name ?? ""])) // Function For Get The Used File Names
 
-    // Function For Get The File Names Already Used (The Server Matches Files And Covers By Name)
-    const getUsedNames = ():Set<string> => new Set(state.media.flatMap((item:DraftMedia) => [item.file_name, item.cover?.file_name ?? ""]))
-
-    // Function For Pick Photos And Videos From The Training (The System Picker Needs No Permission Prompt)
+    // Function For Pick Media
     const pickMedia = async ():Promise<void> => {
-        const remaining:number = MAX_MEDIA_COUNT - state.media.length // Gets The Remaining Slots
+        const remaining:number = MAX_MEDIA_COUNT - state.media.length // Gets The Remaining Media Amount
+
         if(remaining <= 0) return
 
         try {
@@ -123,7 +180,7 @@ export default function PublishActivitySheet({ visible, workout, onClose, onPubl
                 allowsMultipleSelection: true,
                 selectionLimit: remaining,
                 orderedSelection: true,
-                quality: 1,
+                quality: 1
             })
 
             if(result.canceled) return
@@ -131,12 +188,12 @@ export default function PublishActivitySheet({ visible, workout, onClose, onPubl
             const used_names:Set<string> = getUsedNames() // Gets The Used Names
             const supported:ImagePicker.ImagePickerAsset[] = result.assets.filter((asset:ImagePicker.ImagePickerAsset) => !asset.mimeType || asset.mimeType.startsWith("image/") || asset.mimeType.startsWith("video/")) // Gets The Supported Files
 
-            if(supported.length < result.assets.length) showAlert(t("Nepodporovaný formát"), t("Niektoré súbory boli vynechané, pretože nie sú fotkou ani videom."))
+            if(supported.length < result.assets.length) showAlert(t("Nepodporovaný formát"), t("Niektoré súbory boli vynechané, pretože nie sú fotkou ani videom.")) // Shows The Alert
             if(supported.length > 0) dispatch({ type: "add_media", media: supported.slice(0, remaining).map((asset:ImagePicker.ImagePickerAsset, index:number) => toDraftMedia(asset, index, used_names)) })
         }
 
         catch {
-            showAlert(t("Chyba"), t("Pri výbere súborov došlo k chybe."))
+            showAlert(t("Chyba"), t("Pri výbere súborov došlo k chybe.")) // Shows The Alert
         }
     }
 
@@ -144,91 +201,106 @@ export default function PublishActivitySheet({ visible, workout, onClose, onPubl
     const pickCover = async (media:DraftMedia):Promise<void> => {
         try {
             const result:ImagePicker.ImagePickerResult = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.9 }) // Gets The Result
-            const asset:ImagePicker.ImagePickerAsset|null = result.canceled ? null : (result.assets[0] ?? null) // Gets The Picked Image
+            const asset:ImagePicker.ImagePickerAsset|null = result.canceled ? null : (result.assets[0] ?? null) // Gets The Image
+
             if(!asset) return
 
             dispatch({
                 type: "update_media",
                 key: media.key,
+
                 changes: {
                     cover: {
                         uri: asset.uri,
                         file_name: makeUniqueName(`cover_${asset.fileName ?? `${Date.now()}.jpg`}`, getUsedNames()),
                         mime_type: asset.mimeType ?? "image/jpeg",
-                        web_file: asset.file ?? null,
-                    },
-                },
+                        web_file: asset.file ?? null
+                    }
+                }
             })
         }
 
         catch {
-            showAlert(t("Chyba"), t("Pri výbere súborov došlo k chybe."))
+            showAlert(t("Chyba"), t("Pri výbere súborov došlo k chybe.")) // Shows The Alert
         }
     }
 
-    // ---------- Publish ----------
-
-    // Function For Share The Activity
+    // Function For Publish The Activity
     const publish = async ():Promise<void> => {
         if(!workout || !can_publish || state.is_uploading) return
 
         dispatch({ type: "upload_started" })
 
         const controller:AbortController = new AbortController() // Gets The Controller
-        upload_controller.current = controller
+
+        upload_controller.current = controller // Sets The Upload Controller
 
         const form_data:FormData = new FormData() // Gets The Form Data
-        form_data.append("activity_id", String(workout.activity_id))
-        form_data.append("description", state.description.trim())
-        form_data.append("location", state.location.name.trim())
+
+        form_data.append("activity_id", String(workout.activity_id)) // Appends The Activity ID To The Form Data
+        form_data.append("description", state.description.trim()) // Appends The Description To The Form Data
+        form_data.append("location", state.location.name.trim()) // Appends The Location To The Form Data
 
         if(state.location.latitude !== null && state.location.longitude !== null) {
-            form_data.append("latitude", String(state.location.latitude))
-            form_data.append("longitude", String(state.location.longitude))
+            form_data.append("latitude", String(state.location.latitude)) // Appends The Latitude To The Form Data
+            form_data.append("longitude", String(state.location.longitude)) // Appends The Longitude To The Form Data
         }
 
-        form_data.append("allow_comments", state.allow_comments ? "True" : "False")
+        form_data.append("allow_comments", state.allow_comments ? "True" : "False") // Appends The Allow Comments To The Form Data
 
-        form_data.append("media_data", JSON.stringify(state.media.map((item:DraftMedia, order:number) => ({
-            filename: item.file_name,
+        // Appends The Media Data To The Form Data
+        form_data.append("media_data", JSON.stringify(state.media.map((one_media:DraftMedia, order:number) => ({
+            filename: one_media.file_name,
             order,
-            is_muted: item.type === "video" && item.is_muted,
-            thumbnail_filename: item.cover?.file_name ?? "",
+            is_muted: one_media.type === "video" && one_media.is_muted,
+            thumbnail_filename: one_media.cover?.file_name ?? ""
         }))))
 
         try {
-            for(const item of state.media) {
-                // React Native's FormData Accepts { uri, name, type } Objects, Which TypeScript's DOM Types Don't Know
-                form_data.append("selected_media", await toFormDataFile({ uri: item.uri, name: item.file_name, mime_type: item.mime_type, web_file: item.web_file }) as Blob)
+            for(const one_media of state.media) {
+                form_data.append("selected_media", await toFormDataFile({ uri: one_media.uri, name: one_media.file_name, mime_type: one_media.mime_type, web_file: one_media.web_file }) as Blob) // Appends The Selected Media To The Form Data
 
-                if(item.cover) {
-                    form_data.append("select_thumbnail", await toFormDataFile({ uri: item.cover.uri, name: item.cover.file_name, mime_type: item.cover.mime_type, web_file: item.cover.web_file }) as Blob)
+                if(one_media.cover) {
+                    form_data.append("select_thumbnail", await toFormDataFile({ uri: one_media.cover.uri, name: one_media.cover.file_name, mime_type: one_media.cover.mime_type, web_file: one_media.cover.web_file }) as Blob) // Appends The Selected Thumbnail To The Form Data
                 }
             }
         }
 
         catch {
-            dispatch({ type: "upload_failed", error: { kind: "invalid_response", status: null, message: t("Niektorý zo súborov sa nepodarilo načítať.") } })
+            dispatch({ 
+                type: "upload_failed", 
+
+                error: { 
+                    kind: "invalid_response", 
+                    status: null, 
+                    message: t("Niektorý zo súborov sa nepodarilo načítať.") 
+                } 
+            })
+
             return
         }
 
-        const response = await shareFriendsActivity(form_data, (progress:number) => dispatch({ type: "upload_progress", progress }), controller.signal) // Sends The Request
+        const uploaded_friends_activity_response:ApiResult<ShareActivityResponse> = await shareFriendsActivity(form_data, (progress:number) => dispatch({ type: "upload_progress", progress }), controller.signal) // Sends The Request To The Upload Friends Activity API
+
         upload_controller.current = null
 
-        if(!response.ok) {
-            if(response.error.kind !== "aborted") haptics.error()
-            dispatch({ type: "upload_failed", error: response.error.kind === "aborted" ? null : response.error })
+        if(!uploaded_friends_activity_response.ok) {
+            if(uploaded_friends_activity_response.error.kind !== "aborted") haptics.error()
+
+            dispatch({ 
+                type: "upload_failed", 
+                error: uploaded_friends_activity_response.error.kind === "aborted" ? null : uploaded_friends_activity_response.error 
+            })
+
             return
         }
 
         haptics.success()
         dispatch({ type: "reset" })
-        onPublished(response.data.activity_id)
+        onPublished(uploaded_friends_activity_response.data.activity_id)
     }
 
-    // ---------- Closing ----------
-
-    // Function For Close The Sheet (Asks Before Throwing Away A Draft)
+    // Function For Close
     const requestClose = async ():Promise<void> => {
         if(state.is_uploading) return
 
@@ -239,7 +311,7 @@ export default function PublishActivitySheet({ visible, workout, onClose, onPubl
                 message: t("Aktivita zostane uložená, len sa nezdieľa s priateľmi."),
                 confirm_label: t("Zahodiť"),
                 cancel_label: t("Pokračovať v úpravách"),
-                is_destructive: true,
+                is_destructive: true
             })
 
             if(!is_confirmed) return
@@ -248,8 +320,6 @@ export default function PublishActivitySheet({ visible, workout, onClose, onPubl
         dispatch({ type: "reset" })
         onClose()
     }
-
-    // ---------- Rendering ----------
 
     return (
         <Sheet
@@ -261,7 +331,7 @@ export default function PublishActivitySheet({ visible, workout, onClose, onPubl
             is_dismissable = {!state.is_uploading}
             footer = {renderFooter()}
         >
-            {state.is_uploading ? renderUploading() : renderForm()}
+            {state.is_uploading ? renderUploadProgress() : renderForm()}
         </Sheet>
     )
 
@@ -281,6 +351,7 @@ export default function PublishActivitySheet({ visible, workout, onClose, onPubl
                                 size = {14}
                                 color = "danger"
                             />
+
                             <Text
                                 variant = "callout"
                                 color = "danger"
@@ -343,6 +414,7 @@ export default function PublishActivitySheet({ visible, workout, onClose, onPubl
                                 size = {22}
                                 color = "primary"
                             />
+
                             <Text variant = "label" color = "primary_text">{t("Pridať")}</Text>
                             <Text variant = "caption" color = "text_muted">{state.media.length}/{MAX_MEDIA_COUNT}</Text>
                         </Card>
@@ -355,6 +427,7 @@ export default function PublishActivitySheet({ visible, workout, onClose, onPubl
                         size = {12}
                         color = "text_secondary"
                     />
+
                     <Text
                         variant = "caption"
                         color = "text_secondary"
@@ -381,7 +454,7 @@ export default function PublishActivitySheet({ visible, workout, onClose, onPubl
     }
 
     // Function For Render The Upload Progress
-    function renderUploading() {
+    function renderUploadProgress():JSX.Element {
         return (
             <View style = {styles.status} accessibilityLiveRegion = "polite">
                 <Text
@@ -411,7 +484,7 @@ export default function PublishActivitySheet({ visible, workout, onClose, onPubl
         )
     }
 
-    // Function For Render The Footer Buttons
+    // Function For Render The Footer
     function renderFooter() {
         if(state.is_uploading) {
             return (

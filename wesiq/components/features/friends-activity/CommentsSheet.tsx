@@ -1,7 +1,5 @@
-// Comments Of A Shared Activity: Threaded Replies (Up To Level 5), Likes, Reply, Delete And A Composer
-
 import { useEffect, useMemo, useState } from "react"
-import { ActivityIndicator, FlatList, ListRenderItemInfo, Pressable, StyleSheet, View } from "react-native"
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from "react-native"
 import { router } from "expo-router"
 import { useTranslation } from "react-i18next"
 import { Avatar, Button, Card, Divider, EmptyState, ErrorState, Icon, IconButton, Sheet, Text, TextField, UserRowSkeleton } from "@/components/ui"
@@ -12,13 +10,13 @@ import { getTimeAgo } from "@/utils/time"
 import { useLoggedInUser } from "@/contexts/LoggedInUserContext"
 import { MenuRow } from "../posts/PostMenuSheet"
 
+import type { ListRenderItemInfo } from "react-native"
 import type { ApiEnvelope, ApiError, ApiResult } from "@/types/api"
 import type { FriendsActivityComment } from "@/types/models"
 import type { AddedComment, CommentsPage } from "@/lib/api/endpoints/activity"
 
-// What The Sheet Needs From A Commented Item
 export interface CommentsSource {
-    key:string, // Changes When Another Item Is Opened
+    key:string,
     comments_count:number,
     allow_comments:boolean,
     load:(page:number, signal?:AbortSignal) => Promise<ApiResult<CommentsPage>>,
@@ -27,12 +25,12 @@ export interface CommentsSource {
     remove:(comment_id:number) => Promise<ApiResult<ApiEnvelope>>
 }
 
-const MAX_COMMENT_LENGTH:number = 100 // Same As RecordedActivityForum.comment On The Server
-const MAX_INDENT_LEVEL:number = 3 // Deeper Replies Stay At This Indentation
-const MAX_REPLY_LEVEL:number = 5 // The Server Rejects Replies Deeper Than Level 5 (Top Level Is 1)
+const MAX_COMMENT_LENGTH:number = 100 // Defines The Maximum Comment Length
+const MAX_INDENT_LEVEL:number = 3 // Defines The Maximum Indent Level
+const MAX_REPLY_LEVEL:number = 5 // Defines The Maximum Reply Level (Top Level Is 1)
 
 interface CommentsSheetProps {
-    source:CommentsSource|null, // Null = Closed
+    source:CommentsSource|null,
     onClose:() => void,
     onCommentsCountChange:(delta:number) => void,
     onRequireLogin:() => void
@@ -48,7 +46,7 @@ interface CommentsState {
     is_loaded:boolean
 }
 
-// Function For Collect A Comment And All Its Replies (For Deleting And Counting)
+// Function For Collect A Comment And All Its Replies
 const collectThread = (comments:FriendsActivityComment[], root_id:number):Set<number> => {
     const ids:Set<number> = new Set([root_id]) // Gets The IDs
     let has_added:boolean = true // Checks If It Has Added
@@ -56,30 +54,35 @@ const collectThread = (comments:FriendsActivityComment[], root_id:number):Set<nu
     while(has_added) {
         has_added = false
 
-        comments.forEach((comment:FriendsActivityComment) => {
-            if(comment.parent_id !== null && ids.has(comment.parent_id) && !ids.has(comment.id)) {
-                ids.add(comment.id)
+        comments.forEach((one_comment:FriendsActivityComment) => {
+            if(one_comment.parent_id !== null && ids.has(one_comment.parent_id) && !ids.has(one_comment.id)) {
+                ids.add(one_comment.id)
                 has_added = true
             }
         })
     }
 
-    return ids
+    return ids // Returns The IDs
 }
 
-export default function CommentsSheet({ source, onClose, onCommentsCountChange, onRequireLogin }:CommentsSheetProps) {
+export default function CommentsSheet({ 
+    source, 
+    onClose, 
+    onCommentsCountChange, 
+    onRequireLogin 
+}:CommentsSheetProps) {
     const { t } = useTranslation() // Initializes The Translations
     const { logged_in_user } = useLoggedInUser() // Gets The Logged In User
 
-    const [shown_source, setShownSource] = useState<CommentsSource|null>(source) // Stores The Shown Source (Keeps The Source While The Sheet Animates Closed)
+    const [shown_source, setShownSource] = useState<CommentsSource|null>(source) // Stores The Shown Source
     const [state, setState] = useState<CommentsState|null>(null) // Stores The State
-    const [draft, setDraft] = useState<string>("") // Stores The Comment Being Written
+    const [draft, setDraft] = useState<string>("") // Stores The Comment Draft
     const [reply_to, setReplyTo] = useState<FriendsActivityComment|null>(null) // Stores The Comment Being Replied To
     const [expanded_roots, setExpandedRoots] = useState<ReadonlySet<number>>(new Set()) // Stores The Root Comments With Visible Replies
-    const [is_sending, setIsSending] = useState<boolean>(false) // Stores If It Is Sending
+    const [is_sending, setIsSending] = useState<boolean>(false) // Stores The Information If The Comment Is Sending
     const [menu_comment, setMenuComment] = useState<FriendsActivityComment|null>(null) // Stores The Comment With An Open Menu
 
-    // Resets Everything For Another Activity (Adjusted During Render)
+    // Resets Everything For Another Activity
     if(source && source.key !== shown_source?.key) {
         setShownSource(source) // Sets The Shown Source
         setState(null) // Sets The State
@@ -88,108 +91,146 @@ export default function CommentsSheet({ source, onClose, onCommentsCountChange, 
         setExpandedRoots(new Set()) // Sets The Expanded Roots
     }
 
-    else if(source && source !== shown_source) setShownSource(source)
+    else if(source && source !== shown_source) setShownSource(source) // Sets The Shown Source
 
-    const source_key:string|null = source?.key ?? null // Gets The Open Item
-    const load_first_page = source?.load // Gets The Loader
+    const source_key:string|null = source?.key ?? null // Gets The Source Key
+    const load_first_page = source?.load // Loads The First Page
 
-    // Initializes The Load Of The First Page (State Is Only Set After The Request)
+    // Initializes The Load Of The First Page
     useEffect(() => {
         if(!source_key || !load_first_page) return
 
         const controller:AbortController = new AbortController() // Gets The Controller
-        const activity_id:string = source_key // Gets The Opened Source Key
+        const activity_id:string = source_key // Gets The Activity ID
 
-        load_first_page(1, controller.signal).then((response) => {
+        // Sends The Request To The Get Friends Activity Comments API
+        load_first_page(1, controller.signal).then((loaded_friends_activity_comments_response:ApiResult<CommentsPage>) => {
             if(controller.signal.aborted) return
 
-            setState(response.ok
-                ? { activity_id, comments: response.data.visible_comments, page: 1, has_next: response.data.has_next, is_loading_more: false, error: null, is_loaded: true }
-                : { activity_id, comments: [], page: 1, has_next: false, is_loading_more: false, error: response.error, is_loaded: true })
+            // Sets The State
+            setState(loaded_friends_activity_comments_response.ok
+                ? { activity_id, comments: loaded_friends_activity_comments_response.data.visible_comments, page: 1, has_next: loaded_friends_activity_comments_response.data.has_next, is_loading_more: false, error: null, is_loaded: true }
+                : { activity_id, comments: [], page: 1, has_next: false, is_loading_more: false, error: loaded_friends_activity_comments_response.error, is_loaded: true })
         })
 
         return () => controller.abort()
-    }, [source_key]) // eslint-disable-line react-hooks/exhaustive-deps -- Reloads Only For Another Item
+    }, [source_key])
 
-    // Function For Load The Next Page
+    // Function For Load More Comments (Next Page)
     const loadMore = async ():Promise<void> => {
         if(!state || !state.has_next || state.is_loading_more || !shown_source) return
 
-        setState({ ...state, is_loading_more: true }) // Sets The State
-        const response = await shown_source.load(state.page + 1) // Sends The Request
+        // Sets The State
+        setState({ 
+            ...state, 
+            is_loading_more: true 
+        })
 
+        const loaded_friends_activity_comments_response:ApiResult<CommentsPage> = await shown_source.load(state.page + 1) // Sends The Request To The Get Friends Activity Comments API
+
+        // Sets The State
         setState((previous:CommentsState|null) => {
             if(!previous || previous.activity_id !== shown_source.key) return previous
-            if(!response.ok) return { ...previous, is_loading_more: false }
 
-            const known:Set<number> = new Set(previous.comments.map((comment:FriendsActivityComment) => comment.id)) // Gets The Known
-            return { ...previous, comments: [...previous.comments, ...response.data.visible_comments.filter((comment:FriendsActivityComment) => !known.has(comment.id))], page: previous.page + 1, has_next: response.data.has_next, is_loading_more: false }
+            if(!loaded_friends_activity_comments_response.ok) {
+                return { 
+                    ...previous, 
+                    is_loading_more: false 
+                }
+            }
+
+            const known:Set<number> = new Set(previous.comments.map((comment:FriendsActivityComment) => comment.id)) // Gets The Known Comments
+
+            return { 
+                ...previous, 
+
+                comments: [
+                    ...previous.comments, 
+                    ...loaded_friends_activity_comments_response.data.visible_comments.filter((one_comment:FriendsActivityComment) => !known.has(one_comment.id))
+                ], 
+                
+                page: previous.page + 1, 
+                has_next: loaded_friends_activity_comments_response.data.has_next, 
+                is_loading_more: false 
+            }
         })
     }
 
-    // Builds The Visible List (Roots In Server Order, Replies Under Their Root When Expanded)
+    // Gets The Rows
     const rows:FriendsActivityComment[] = useMemo(() => {
         if(!state) return []
 
         const children:Map<number, FriendsActivityComment[]> = new Map() // Gets The Children
-        state.comments.forEach((comment:FriendsActivityComment) => {
-            if(comment.parent_id === null) return
-            children.set(comment.parent_id, [...(children.get(comment.parent_id) ?? []), comment])
+
+        state.comments.forEach((one_comment:FriendsActivityComment) => {
+            if(one_comment.parent_id === null) return
+
+            children.set(one_comment.parent_id, [...(children.get(one_comment.parent_id) ?? []), one_comment])
         })
 
-        const result:FriendsActivityComment[] = [] // Gets The Result
-        // Function For Add The With Replies
+        const result:FriendsActivityComment[] = [] // Stores The Result
+
+        // Function For Add The Comment With Replies
         const addWithReplies = (comment:FriendsActivityComment):void => {
-            result.push(comment)
-            ;(children.get(comment.id) ?? []).forEach(addWithReplies)
+            result.push(comment); // Pushes The Comment To The Result
+            (children.get(comment.id) ?? []).forEach(addWithReplies)
         }
 
-        state.comments.filter((comment:FriendsActivityComment) => comment.parent_id === null).forEach((root:FriendsActivityComment) => {
-            result.push(root)
-            if(expanded_roots.has(root.id)) (children.get(root.id) ?? []).forEach(addWithReplies)
+        state.comments.filter((one_comment:FriendsActivityComment) => one_comment.parent_id === null).forEach((root:FriendsActivityComment) => {
+            result.push(root) // Pushes The Comment To The Result
+            if(expanded_roots.has(root.id)) (children.get(root.id) ?? []).forEach(addWithReplies) // Adds The Comment With Replies
         })
 
-        return result
+        return result // Returns The Result
     }, [state, expanded_roots])
 
-    // Counts Replies Per Root
+    // Counts The Replies
     const reply_counts:Map<number, number> = useMemo(() => {
         const counts:Map<number, number> = new Map() // Gets The Counts
-        state?.comments.filter((comment:FriendsActivityComment) => comment.parent_id === null).forEach((root:FriendsActivityComment) => counts.set(root.id, collectThread(state.comments, root.id).size - 1))
+
+        state?.comments.filter((one_comment:FriendsActivityComment) => one_comment.parent_id === null).forEach((root:FriendsActivityComment) => counts.set(root.id, collectThread(state.comments, root.id).size - 1))
+
         return counts
     }, [state])
 
-    // Function For Find The Root Of A Comment
+    // Function For Find The Root ID Of A Comment
     const findRootId = (comment:FriendsActivityComment):number => {
-        let current:FriendsActivityComment|undefined = comment // Gets The Current
+        let current:FriendsActivityComment|undefined = comment // Stores The Current Comment
 
         while(current && current.parent_id !== null) {
             const parent_id:number = current.parent_id // Gets The Parent ID
-            current = state?.comments.find((other:FriendsActivityComment) => other.id === parent_id)
+            current = state?.comments.find((other:FriendsActivityComment) => other.id === parent_id) // Sets The Current Comment
         }
 
-        return current?.id ?? comment.id
+        return current?.id ?? comment.id // Returns The Comment ID
     }
 
-    // ---------- Actions ----------
-
-    // Function For Like A Comment (Optimistic)
+    // Function For Toggle Like
     const toggleLike = async (comment:FriendsActivityComment):Promise<void> => {
         if(!logged_in_user) {
             onRequireLogin()
             return
         }
 
-        const is_liked:boolean = comment.likes_from_users.includes(logged_in_user.id) // Checks If It Is Liked
-        // Function For Update The Comment
-        const updateComment = (changes:Partial<FriendsActivityComment>):void => setState((previous) => previous ? { ...previous, comments: previous.comments.map((other:FriendsActivityComment) => other.id === comment.id ? { ...other, ...changes } : other) } : previous)
+        const is_liked:boolean = comment.likes_from_users.includes(logged_in_user.id) // Checks If The Comment Is Liked
+
+        const updateComment = (changes:Partial<FriendsActivityComment>):void => setState((previous:CommentsState|null) => previous ? { ...previous, comments: previous.comments.map((one_comment:FriendsActivityComment) => one_comment.id === comment.id ? { ...one_comment, ...changes } : one_comment) } : previous) // Function For Update The Comment
 
         haptics.light()
-        updateComment({ likes: Math.max(0, comment.likes + (is_liked ? -1 : 1)), likes_from_users: is_liked ? comment.likes_from_users.filter((id:number) => id !== logged_in_user.id) : [...comment.likes_from_users, logged_in_user.id] })
+
+        // Updates The Comment
+        updateComment({ 
+            likes: Math.max(0, comment.likes + (is_liked ? -1 : 1)), 
+            likes_from_users: is_liked ? comment.likes_from_users.filter((id:number) => id !== logged_in_user.id) : [...comment.likes_from_users, logged_in_user.id] 
+        }) 
 
         if(!shown_source) return
-        const response = await shown_source.like(comment.id) // Sends The Request
-        if(!response.ok) updateComment({ likes: comment.likes, likes_from_users: comment.likes_from_users })
+
+        const toggle_friends_activity_comment_like_response:ApiResult<ApiEnvelope> = await shown_source.like(comment.id) // Sends The Request To The Toggle Friends Activity Comment Like API
+
+        if(!toggle_friends_activity_comment_like_response.ok) {
+            updateComment({ likes: comment.likes, likes_from_users: comment.likes_from_users }) // Updates The Comment
+        }
     }
 
     // Function For Send The Comment
@@ -200,62 +241,66 @@ export default function CommentsSheet({ source, onClose, onCommentsCountChange, 
         }
 
         const text:string = draft.trim() // Gets The Text
+
         if(!text || !shown_source || is_sending) return
 
-        setIsSending(true) // Sets The Sending State
-        const response = await shown_source.add(text, reply_to?.id ?? null) // Sends The Request
-        setIsSending(false) // Sets The Sending State
+        setIsSending(true) // Sets The Information That The Comment Is Sending
 
-        if(!response.ok) {
+        // Sends The Request To The Add Friends Activity Comment API
+        const added_friends_activity_comment_response:ApiResult<ApiEnvelope & {
+            comment:AddedComment
+        }> = await shown_source.add(text, reply_to?.id ?? null)
+
+        setIsSending(false) // Sets The Information That The Comment Isn't Sending
+
+        if(!added_friends_activity_comment_response.ok) {
             haptics.error()
-            showAlert(t("Chyba"), response.error.message)
+            showAlert(t("Chyba"), added_friends_activity_comment_response.error.message) // Shows The Alert
             return
         }
 
-        // Gets The Added
-        const added:FriendsActivityComment = {
-            id: response.data.comment.id,
+        // Gets The Added Comment
+        const added_comment:FriendsActivityComment = {
+            id: added_friends_activity_comment_response.data.comment.id,
             user: { id: logged_in_user.id, username: logged_in_user.username, first_name: logged_in_user.first_name, last_name: logged_in_user.last_name, profile_picture_name: logged_in_user.profile_picture_name, subscription: logged_in_user.subscription },
             comment: text,
             likes: 0,
             likes_from_users: [],
-            creation_time: String(response.data.comment.creation_time),
+            creation_time: String(added_friends_activity_comment_response.data.comment.creation_time),
             parent_id: reply_to?.id ?? null,
-            level: response.data.comment.level,
+            level: added_friends_activity_comment_response.data.comment.level
         }
 
         haptics.success()
-        setState((previous) => previous ? { ...previous, comments: added.parent_id === null ? [added, ...previous.comments] : [...previous.comments, added] } : previous) // Sets The State
-        if(reply_to) setExpandedRoots((previous) => new Set(previous).add(findRootId(reply_to)))
+        setState((previous:CommentsState|null) => previous ? { ...previous, comments: added_comment.parent_id === null ? [added_comment, ...previous.comments] : [...previous.comments, added_comment] } : previous) // Sets The State
+        if(reply_to) setExpandedRoots((previous:ReadonlySet<number>) => new Set(previous).add(findRootId(reply_to)))
         setDraft("") // Sets The Draft
         setReplyTo(null) // Sets The Reply To
         onCommentsCountChange(1)
     }
 
-    // Function For Delete A Comment (Removes Its Replies Too)
+    // Function For Remove A Comment
     const remove = async (comment:FriendsActivityComment):Promise<void> => {
         setMenuComment(null) // Sets The Menu Comment
 
         const is_confirmed:boolean = await confirmAction({ title: t("Odstrániť komentár?"), message: t("Odstránia sa aj odpovede na tento komentár."), confirm_label: t("Odstrániť"), is_destructive: true }) // Checks If It Is Confirmed
         if(!is_confirmed || !state || !shown_source) return
 
-        const response = await shown_source.remove(comment.id) // Sends The Request
+        const deleted_friends_activity_comment_response:ApiResult<ApiEnvelope> = await shown_source.remove(comment.id) // Sends The Request To The Delete Friends Activity Comment API
 
-        if(!response.ok) {
-            showAlert(t("Chyba"), response.error.message)
+        if(!deleted_friends_activity_comment_response.ok) {
+            showAlert(t("Chyba"), deleted_friends_activity_comment_response.error.message) // Shows The Alert
             return
         }
 
-        const removed:Set<number> = collectThread(state.comments, comment.id) // Gets The Removed Comments
-        setState((previous) => previous ? { ...previous, comments: previous.comments.filter((other:FriendsActivityComment) => !removed.has(other.id)) } : previous) // Sets The State
-        onCommentsCountChange(-removed.size)
+        const removed_comments:Set<number> = collectThread(state.comments, comment.id) // Gets The Removed Comments
+        setState((previous:CommentsState|null) => previous ? { ...previous, comments: previous.comments.filter((other:FriendsActivityComment) => !removed_comments.has(other.id)) } : previous) // Sets The State
+        onCommentsCountChange(-removed_comments.size)
     }
 
-    // ---------- Rendering ----------
-
-    // Function For Render One Comment
+    // Function For Render The Comment
     const renderComment = ({ item }:ListRenderItemInfo<FriendsActivityComment>) => {
-        const is_liked:boolean = logged_in_user ? item.likes_from_users.includes(logged_in_user.id) : false // Checks If It Is Liked
+        const is_liked:boolean = logged_in_user ? item.likes_from_users.includes(logged_in_user.id) : false // Checks If The Comment Is Liked
         const indent:number = Math.min(Math.max(item.level - 1, 0), MAX_INDENT_LEVEL) // Gets The Indentation
         const replies:number = item.parent_id === null ? (reply_counts.get(item.id) ?? 0) : 0 // Gets The Replies
 
@@ -266,6 +311,7 @@ export default function CommentsSheet({ source, onClose, onCommentsCountChange, 
                         onClose()
                         router.push({ pathname: "/profile/[username]", params: { username: item.user.username } })
                     }}
+
                     accessibilityLabel = {item.user.username}
                 >
                     <Avatar
@@ -283,6 +329,7 @@ export default function CommentsSheet({ source, onClose, onCommentsCountChange, 
 
                     <View style = {styles.comment_meta}>
                         <Text variant = "caption" color = "text_muted">{getTimeAgo(item.creation_time)}</Text>
+
                         {item.level < MAX_REPLY_LEVEL && shown_source?.allow_comments && (
                             <Pressable
                                 onPress = {() => setReplyTo(item)}
@@ -297,8 +344,10 @@ export default function CommentsSheet({ source, onClose, onCommentsCountChange, 
                             <Pressable
                                 hitSlop = {8}
                                 accessibilityRole = "button"
+
                                 onPress = {() => setExpandedRoots((previous) => {
                                     const next:Set<number> = new Set(previous) // Gets The Next
+
                                     if(next.has(item.id)) next.delete(item.id)
                                     else next.add(item.id)
                                     return next
@@ -327,6 +376,7 @@ export default function CommentsSheet({ source, onClose, onCommentsCountChange, 
                             color = {is_liked ? "danger" : "text_muted"}
                             is_solid = {is_liked}
                         />
+
                         {item.likes > 0 &&
                             <Text
                                 variant = "caption"
@@ -355,7 +405,7 @@ export default function CommentsSheet({ source, onClose, onCommentsCountChange, 
     if(!shown_source) return null
 
     const is_own_menu_comment:boolean = menu_comment !== null && logged_in_user?.id === menu_comment.user.id // Checks If It Is Own Menu Comment
-    const can_delete_menu_comment:boolean = is_own_menu_comment || logged_in_user?.role === "admin" || logged_in_user?.role === "developer" // Same Rule As The Server
+    const can_delete_menu_comment:boolean = is_own_menu_comment || logged_in_user?.role === "admin" || logged_in_user?.role === "developer" // Checks If The Comment Can Be Deleted
 
     return (
         <Sheet
@@ -375,6 +425,7 @@ export default function CommentsSheet({ source, onClose, onCommentsCountChange, 
                                 size = {11}
                                 color = "text_muted"
                             />
+
                             <Text
                                 variant = "caption"
                                 color = "text_secondary"
@@ -383,6 +434,7 @@ export default function CommentsSheet({ source, onClose, onCommentsCountChange, 
                             >
                                 {t("Odpoveď používateľovi {{username}}", { username: reply_to.user.username })}
                             </Text>
+                            
                             <IconButton
                                 icon = "xmark"
                                 accessibility_label = {t("Zrušiť odpoveď")}
@@ -437,6 +489,7 @@ export default function CommentsSheet({ source, onClose, onCommentsCountChange, 
                         message = {t("Buďte prvý, kto pridá komentár.")}
                         is_compact
                     />
+
                     : <EmptyState
                         icon = "comment-slash"
                         title = {t("Komentáre sú vypnuté")}

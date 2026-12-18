@@ -1,5 +1,3 @@
-// Guided Training Plan: Pick A Plan, Then Exercise → Sets → Break → Finish
-
 import { ScrollView, StyleSheet, View } from "react-native"
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated"
 import { useTranslation } from "react-i18next"
@@ -9,10 +7,12 @@ import { haptics } from "@/lib/haptics"
 import { formatDuration } from "@/lib/format"
 import { getDayName } from "@/lib/days"
 import Countdown from "./Countdown"
-import { BREAK_SECONDS, SessionState } from "./useWorkoutSession"
+import { BREAK_SECONDS } from "./useWorkoutSession"
 
+import type { SessionState } from "./useWorkoutSession"
 import type { PlanSummary } from "@/components/features/training-plan/model"
 import type { TrainingPlanExercise } from "@/types/models"
+import type { JSX } from "react/jsx-runtime"
 
 interface WorkoutPlanCardProps {
     plans:PlanSummary<TrainingPlanExercise>[],
@@ -23,34 +23,45 @@ interface WorkoutPlanCardProps {
     onNextSet:() => void,
     onSkipExercise:() => void,
     onEndBreak:() => void,
-    onFinish:() => void, // Saves The Activity
+    onFinish:() => void,
     is_saving:boolean
 }
 
-export default function WorkoutPlanCard({ plans, selected_key, onSelect, session, onStart, onNextSet, onSkipExercise, onEndBreak, onFinish, is_saving }:WorkoutPlanCardProps) {
+export default function WorkoutPlanCard({ 
+    plans, 
+    selected_key, 
+    onSelect, 
+    session, 
+    onStart, 
+    onNextSet, 
+    onSkipExercise, 
+    onEndBreak, 
+    onFinish, 
+    is_saving 
+}:WorkoutPlanCardProps) {
     const { t } = useTranslation() // Initializes The Translations
 
-    const plan:PlanSummary<TrainingPlanExercise>|undefined = plans.find((one_plan) => one_plan.key === selected_key) ?? plans[0] // Gets The Plan
+    const plan:PlanSummary<TrainingPlanExercise>|undefined = plans.find((one_plan:PlanSummary<TrainingPlanExercise>) => one_plan.key === selected_key) ?? plans[0] // Gets The Plan
     if(!plan) return null
 
     const exercises:TrainingPlanExercise[] = plan.rows // Gets The Exercises
     const is_active:boolean = session.step !== "start" // Checks If It Is Active
-    const current:TrainingPlanExercise|undefined = exercises[session.exercise_index] // Gets The Current
-    const next:TrainingPlanExercise|undefined = exercises[session.exercise_index + 1] // Gets The Next
+    const current_exercise:TrainingPlanExercise|undefined = exercises[session.exercise_index] // Gets The Current Exercise
+    const next_exercise:TrainingPlanExercise|undefined = exercises[session.exercise_index + 1] // Gets The Next Exercise
 
     // Function For Get The Target Of One Set
     const getTarget = (exercise:TrainingPlanExercise, set_index:number):string => {
         const value:number = exercise.periods[set_index] ?? 0 // Gets The Value
-        if(value === 0) return t("Do zlyhania")
-        if(exercise.unit === "seconds") return formatDuration(value)
-        if(exercise.unit === "steps") return t("{{count}} krokov", { count: value })
-        return `${value}×`
+
+        if(value === 0) return t("Do zlyhania") // Returns The "To Failure" Message
+        if(exercise.unit === "seconds") return formatDuration(value) // Returns The Formatted Duration
+        if(exercise.unit === "steps") return t("{{count}} krokov", { count: value }) // Returns The Steps Amount
+        return `${value}×` // Returns The Reps Amount
     }
 
-    // Function For Get The Plan Label
-    const getPlanLabel = (one_plan:PlanSummary<TrainingPlanExercise>):string => one_plan.day !== null ? `${getDayName(one_plan.day)} · ${one_plan.title}` : one_plan.title
+    const getPlanLabel = (one_plan:PlanSummary<TrainingPlanExercise>):string => one_plan.day !== null ? `${getDayName(one_plan.day)} · ${one_plan.title}` : one_plan.title // Function For Get The Plan Label
 
-    // Function For Get How Much Of Each Exercise Is Done (0 - 1)
+    // Function For Get The Segment Progress (How Much Of Each Exercise Is Done - 0 - 1)
     const getSegmentProgress = (index:number):number => {
         if(!is_active) return 0
         if(session.step === "finish" || index < session.exercise_index) return 1
@@ -58,11 +69,12 @@ export default function WorkoutPlanCard({ plans, selected_key, onSelect, session
         if(session.step === "break") return 1
 
         const sets:number = Math.max(1, exercises[index]?.periods.length ?? 1) // Gets The Sets
+
         return session.set_index / sets
     }
 
     // Gets The Segments
-    const segments = (
+    const segments:JSX.Element = (
         <View
             style = {styles.segments}
             accessible
@@ -84,6 +96,7 @@ export default function WorkoutPlanCard({ plans, selected_key, onSelect, session
                     size = {14}
                     color = "primary"
                 />
+
                 <Text
                     variant = "overline"
                     color = "text_muted"
@@ -91,6 +104,7 @@ export default function WorkoutPlanCard({ plans, selected_key, onSelect, session
                 >
                     {t("Tréningový plán")}
                 </Text>
+
                 {is_active && session.step !== "finish" &&
                     <Button
                         label = {t("Dokončiť")}
@@ -102,7 +116,6 @@ export default function WorkoutPlanCard({ plans, selected_key, onSelect, session
                 }
             </View>
 
-            {/* ---------- Plan Picker ---------- */}
             {!is_active && plans.length > 1 && (
                 <ScrollView
                     horizontal
@@ -128,11 +141,11 @@ export default function WorkoutPlanCard({ plans, selected_key, onSelect, session
                 exiting = {FadeOut.duration(120)}
                 style = {styles.body}
             >
-                {/* ---------- Start ---------- */}
                 {session.step === "start" && (
                     <>
                         <View style = {styles.intro}>
                             <Text variant = "title">{plan.title}</Text>
+
                             <Text variant = "callout" color = "text_secondary">
                                 {[plan.day !== null ? getDayName(plan.day) : null, t("Cviky: {{count}}", { count: plan.exercise_count }), t("Série: {{count}}", { count: plan.set_count })].filter(Boolean).join(" · ")}
                             </Text>
@@ -149,6 +162,7 @@ export default function WorkoutPlanCard({ plans, selected_key, onSelect, session
                                     >
                                         {index + 1}
                                     </Text>
+
                                     <Text
                                         variant = "callout"
                                         numberOfLines = {1}
@@ -156,6 +170,7 @@ export default function WorkoutPlanCard({ plans, selected_key, onSelect, session
                                     >
                                         {exercise.exercise}
                                     </Text>
+
                                     <Text variant = "caption" color = "text_secondary">{exercise.is_warm_up ? t("Rozcvička") : `${exercise.periods.length} × ${getTarget(exercise, 0)}`}</Text>
                                 </View>
                             ))}
@@ -175,32 +190,33 @@ export default function WorkoutPlanCard({ plans, selected_key, onSelect, session
                     </>
                 )}
 
-                {/* ---------- Exercise / Warm Up ---------- */}
-                {session.step === "exercise" && current && (current.is_warm_up ? (
+                {session.step === "exercise" && current_exercise && (current_exercise.is_warm_up ? (
                     <Countdown
-                        seconds = {current.periods[0] ?? 60}
-                        title = {`${t("Rozcvička")} · ${current.exercise}`}
+                        seconds = {current_exercise.periods[0] ?? 60}
+                        title = {`${t("Rozcvička")} · ${current_exercise.exercise}`}
                         skip_label = {t("Pokračovať")}
                         onSkip = {onSkipExercise}
                     />
                 ) : (
                     <>
                         <View style = {styles.exercise}>
-                            <Text variant = "heading" align = "center">{current.exercise}</Text>
+                            <Text variant = "heading" align = "center">{current_exercise.exercise}</Text>
+
                             <Text
                                 variant = "timer"
                                 align = "center"
                                 color = "primary"
                                 style = {styles.target}
                             >
-                                {getTarget(current, session.set_index)}
+                                {getTarget(current_exercise, session.set_index)}
                             </Text>
+
                             <Text
                                 variant = "label"
                                 color = "text_secondary"
                                 align = "center"
                             >
-                                {t("Séria {{current}} z {{total}}", { current: session.set_index + 1, total: Math.max(1, current.periods.length) })}
+                                {t("Séria {{current}} z {{total}}", { current: session.set_index + 1, total: Math.max(1, current_exercise.periods.length) })}
                             </Text>
                         </View>
 
@@ -211,8 +227,9 @@ export default function WorkoutPlanCard({ plans, selected_key, onSelect, session
                                 variant = "secondary"
                                 onPress = {onSkipExercise}
                             />
+
                             <Button
-                                label = {session.set_index < current.periods.length - 1 ? t("Séria hotová") : next ? t("Cvik hotový") : t("Dokončiť")}
+                                label = {session.set_index < current_exercise.periods.length - 1 ? t("Séria hotová") : next_exercise ? t("Cvik hotový") : t("Dokončiť")}
                                 icon = "check"
                                 onPress = {() => { haptics.light(); onNextSet() }}
                                 style = {styles.flex}
@@ -221,7 +238,6 @@ export default function WorkoutPlanCard({ plans, selected_key, onSelect, session
                     </>
                 ))}
 
-                {/* ---------- Break ---------- */}
                 {session.step === "break" && (
                     <Countdown
                         seconds = {BREAK_SECONDS}
@@ -233,16 +249,19 @@ export default function WorkoutPlanCard({ plans, selected_key, onSelect, session
                     />
                 )}
 
-                {/* ---------- Finish ---------- */}
                 {session.step === "finish" && (
                     <>
                         <View style = {styles.intro_center}>
-                            <View style = {styles.finish_icon}><Icon
-                                name = "trophy"
-                                size = {24}
-                                color = "premium"
-                            /></View>
+                            <View style = {styles.finish_icon}>
+                                <Icon
+                                    name = "trophy"
+                                    size = {24}
+                                    color = "premium"
+                                />
+                            </View>
+
                             <Text variant = "title" align = "center">{t("Tréning dokončený!")}</Text>
+
                             <Text
                                 variant = "callout"
                                 color = "text_secondary"
@@ -264,20 +283,21 @@ export default function WorkoutPlanCard({ plans, selected_key, onSelect, session
                 )}
             </Animated.View>
 
-            {is_active && (session.step === "exercise" || session.step === "break") && next && (
+            {is_active && (session.step === "exercise" || session.step === "break") && next_exercise && (
                 <View style = {styles.next}>
                     <Icon
                         name = "angles-right"
                         size = {11}
                         color = "text_muted"
                     />
+
                     <Text
                         variant = "caption"
                         color = "text_muted"
                         numberOfLines = {1}
                         style = {styles.flex}
                     >
-                        {t("Ďalej: {{exercise}}", { exercise: next.exercise })}
+                        {t("Ďalej: {{exercise}}", { exercise: next_exercise.exercise })}
                     </Text>
                 </View>
             )}

@@ -1,5 +1,3 @@
-// Countdown Ring For The Warm Up And Breaks (Optional +30 s And A Local Notification At The End)
-
 import { useEffect, useRef, useState } from "react"
 import { StyleSheet, View } from "react-native"
 import Svg, { Circle } from "react-native-svg"
@@ -22,24 +20,32 @@ interface CountdownProps {
     skip_label:string,
     onSkip:() => void,
     can_add_time?:boolean,
-    has_alarm?:boolean // Notifies When The Countdown Ends (Breaks)
+    has_alarm?:boolean
 }
 
-export default function Countdown({ seconds, title, skip_label, onSkip, can_add_time = false, has_alarm = false }:CountdownProps) {
+export default function Countdown({ 
+    seconds, 
+    title, 
+    skip_label, 
+    onSkip, 
+    can_add_time = false, 
+    has_alarm = false 
+}:CountdownProps) {
     const { t } = useTranslation() // Initializes The Translations
-    const [ends_at, setEndsAt] = useState<number>(() => Date.now() + seconds * 1000) // Stores The Ends At
-    const [total_ms, setTotalMs] = useState<number>(seconds * 1000) // Stores The Total MS
+
+    const [ends_at, setEndsAt] = useState<number>(() => Date.now() + seconds * 1000) // Stores The Ends At Time
+    const [total_time, setTotalTime] = useState<number>(seconds * 1000) // Stores The Total Time In MS
     const [now, setNow] = useState<number>(() => Date.now()) // Stores The Current Time
     const alarm_id = useRef<string|null>(null) // Stores The Alarm ID
-    const has_finished = useRef<boolean>(false) // Stores The Has Finished
+    const has_finished = useRef<boolean>(false) // Stores The Information If The Countdown Has Finished
 
-    const remaining_ms:number = Math.max(0, ends_at - now) // Gets The Remaining MS
-    const remaining_seconds:number = Math.ceil(remaining_ms / 1000) // Gets The Remaining Seconds
+    const remaining_time:number = Math.max(0, ends_at - now) // Gets The Remaining Time In MS
+    const remaining_seconds:number = Math.ceil(remaining_time / 1000) // Gets The Remaining Seconds
 
     // Initializes The Tick
     useEffect(() => {
         const interval:ReturnType<typeof setInterval> = setInterval(() => setNow(Date.now()), 250) // Gets The Interval
-        return () => clearInterval(interval)
+        return () => clearInterval(interval) // Clears The Interval
     }, [])
 
     // Initializes The Alarm For The Current End Time
@@ -47,37 +53,38 @@ export default function Countdown({ seconds, title, skip_label, onSkip, can_add_
         if(!has_alarm) return
 
         let is_active:boolean = true // Checks If It Is Active
-        scheduleBreakAlarm((ends_at - Date.now()) / 1000).then((id) => {
-            if(is_active) alarm_id.current = id
-            else cancelBreakAlarm(id)
+
+        scheduleBreakAlarm((ends_at - Date.now()) / 1000).then((id:string|null) => {
+            if(is_active) alarm_id.current = id // Sets The Alarm ID
+            else cancelBreakAlarm(id) // Cancels The Break Alarm
         })
 
         return () => {
             is_active = false
-            cancelBreakAlarm(alarm_id.current)
-            alarm_id.current = null
+            cancelBreakAlarm(alarm_id.current) // Cancels The Break Alarm
+            alarm_id.current = null // Sets The Alarm ID
         }
     }, [ends_at, has_alarm])
 
-    // Initializes The Haptic Feedback When It Ends (The Screen Stays Until The User Continues)
+    // Initializes The Haptic Feedback When The Countdown Finishes
     useEffect(() => {
-        if(remaining_ms > 0 || has_finished.current) return
+        if(remaining_time > 0 || has_finished.current) return
 
-        has_finished.current = true
+        has_finished.current = true // Sets The Information That The Countdown Has Finished
         haptics.success()
-    }, [remaining_ms])
+    }, [remaining_time])
 
     // Function For Add Time
     const addTime = ():void => {
         haptics.light()
-        has_finished.current = false
-        const next_end:number = Math.max(ends_at, Date.now()) + ADDED_SECONDS * 1000 // Gets The Next End
-        setEndsAt(next_end) // Sets The Ends At
-        setTotalMs((previous:number) => Math.max(previous, next_end - Date.now())) // Sets The Total MS
+        has_finished.current = false // Sets The Information That The Countdown Hasn't Finished
+        const next_end:number = Math.max(ends_at, Date.now()) + ADDED_SECONDS * 1000 // Gets The Next End Time
+        setEndsAt(next_end) // Sets The Ends At Time
+        setTotalTime((previous:number) => Math.max(previous, next_end - Date.now())) // Sets The Total Time
     }
 
-    const progress:number = total_ms > 0 ? remaining_ms / total_ms : 0 // Gets The Progress
-    const is_done:boolean = remaining_ms === 0 // Checks If It Is Done
+    const progress:number = total_time > 0 ? remaining_time / total_time : 0 // Gets The Progress
+    const is_done:boolean = remaining_time === 0 // Checks If It Is Done
     const ring_color:string = is_done ? colors.success : remaining_seconds <= 10 ? colors.warning : colors.primary // Gets The Ring Color
 
     return (
@@ -103,6 +110,7 @@ export default function Countdown({ seconds, title, skip_label, onSkip, can_add_
                         strokeWidth = {STROKE}
                         fill = "none"
                     />
+
                     <Circle
                         cx = {SIZE / 2}
                         cy = {SIZE / 2}
@@ -129,6 +137,7 @@ export default function Countdown({ seconds, title, skip_label, onSkip, can_add_
                         onPress = {addTime}
                     />
                 }
+
                 <Button
                     label = {skip_label}
                     icon = "forward"

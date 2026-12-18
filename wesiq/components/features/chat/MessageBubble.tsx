@@ -1,6 +1,4 @@
-// One Chat Message (Text, Attachments, Shared Post, Reactions, Time, Edited And Read State)
-
-import { memo, ReactNode } from "react"
+import { memo } from "react"
 import { Platform, Pressable, StyleSheet, View } from "react-native"
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler"
 import Animated, { FadeIn, FadeOut, interpolate, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated"
@@ -17,16 +15,21 @@ import { formatUsername } from "@/lib/format"
 import { haptics } from "@/lib/haptics"
 import { canEditMessage } from "./MessageActionsSheet"
 import { toSharedPost } from "@/lib/api/endpoints/chat"
-
 import { getArticleImageUrl } from "@/lib/api/endpoints/blog"
 import { getFormattedDate } from "@/utils/time"
 import VoiceMessagePlayer from "./VoiceMessagePlayer"
 import ReplyQuote from "./ReplyQuote"
 
+import type { JSX, ReactNode } from "react"
 import type { IconName } from "@/components/ui"
 import type { Article, Attachment, AttachmentType, ChatMessage, ChatReplyPreview, MessageReaction, SharedPost, VoiceMessage } from "@/types/models"
+import type { SharedValue } from "react-native-reanimated"
+import type { PanGesture } from "react-native-gesture-handler"
+import type { GestureEndEvent, GestureEvent } from "react-native-gesture-handler/lib/typescript/v3/types"
+import type { PanExtendedHandlerData } from "react-native-gesture-handler/lib/typescript/v3/hooks/gestures/pan/PanTypes"
+import type { AnimatedStyleHandle } from "react-native-reanimated/lib/typescript/hook/commonTypes"
 
-// Function For Get The Full URL Of An Attachment (The Server Returns Paths Like "/media/...")
+// Function For Get The Attachment URL
 export const getAttachmentUrl = (path:string|null|undefined):string|null => {
     if(!path) return null
     return /^https?:\/\//.test(path) ? path : `${DOMAIN}${path.startsWith("/") ? "" : "/"}${path}`
@@ -43,34 +46,34 @@ const FILE_ICONS:Record<AttachmentType, IconName> = {
     powerpoint: "file-powerpoint",
     archive: "file-zipper",
     text: "file-lines",
-    file: "file",
+    file: "file"
 }
 
 interface MessageBubbleProps {
     message:ChatMessage,
-    is_grouped_with_previous:boolean, // Same Sender As The Message Above (Smaller Gap, No Repeated Time)
+    is_grouped_with_previous:boolean,
     is_voice_active:boolean,
     onToggleVoice:(voice_id:number) => void,
     onLongPress:(message:ChatMessage) => void,
     onOpenImages:(urls:string[], index:number) => void,
     onOpenVideo:(url:string) => void,
     onOpenFile:(attachment:Attachment) => void,
-    onSwipeEdit?:(message:ChatMessage) => void, // Swipe Left Starts Editing An Own Message (Same Rule As The Menu)
-    onSwipeReply?:(message:ChatMessage) => void, // Swipe Right Replies To Any Message
-    onOpenReply?:(reply_id:number) => void, // Tapping The Quote Jumps To The Original Message
-    current_user_id?:number|null, // Shows "You" In Quotes Of Own Messages
-    is_highlighted?:boolean, // Briefly Highlighted After Jumping To It From A Reply
-    is_group?:boolean, // Group Chat: Shows Who Wrote Incoming Messages, Hides Read Receipts (They Are Per Person In DMs Only)
-    is_sender_name_visible?:boolean, // Group Chat: First Message Of A Run From One Sender (Shows The Username Above It)
-    is_sender_avatar_visible?:boolean, // Group Chat: Last Message Of A Run From One Sender (Shows The Avatar Next To It)
-    children?:ReactNode // Extra Content Shown Inside The Bubble (The Poll Card Of A Poll Message)
+    onSwipeEdit?:(message:ChatMessage) => void,
+    onSwipeReply?:(message:ChatMessage) => void,
+    onOpenReply?:(reply_id:number) => void,
+    current_user_id?:number|null,
+    is_highlighted?:boolean,
+    is_group?:boolean,
+    is_sender_name_visible?:boolean,
+    is_sender_avatar_visible?:boolean,
+    children?:ReactNode
 }
 
-const GROUP_AVATAR_SIZE:number = 28 // Avatar Next To Incoming Group Messages
+const GROUP_AVATAR_SIZE:number = 28 // Defines The Group Avatar Size
 
-const SWIPE_THRESHOLD:number = 60 // Swipe Distance That Starts Editing Or Replying
-const SWIPE_MAX_DISTANCE:number = 80 // Distance After Which The Swipe Resists
-const DISABLED_OFFSET:number = 100000 // Gesture Offset That Is Never Reached (Turns One Swipe Direction Off)
+const SWIPE_THRESHOLD:number = 60 // Defines The Swipe Threshold (Swipe Distance That Starts Editing Or Replying)
+const SWIPE_MAX_DISTANCE:number = 80 // Defines The Maximum Distance Of Swipe
+const DISABLED_OFFSET:number = 100000 // Defines The Disabled Offset (Gesture Offset That Is Never Reached)
 
 function MessageBubble({ 
     message, 
@@ -92,49 +95,61 @@ function MessageBubble({
     children
 }:MessageBubbleProps) {
     const { t } = useTranslation() // Initializes The Translations
-    const is_own:boolean = message.is_sender // Stores The Information If The Logged In User Sent It
+
+    const is_own:boolean = message.is_sender // Stores The Information If The Logged In User Sent The Message
     const is_group_incoming:boolean = is_group && !is_own && !!message.sender // Incoming Group Message (Shows The Sender)
 
-    const images:Attachment[] = message.attachments.filter((attachment:Attachment) => attachment.attachment_type === "image") // Gets The Images
-    const image_urls:string[] = images.map((attachment:Attachment) => getAttachmentUrl(attachment.attachment_url) ?? "") // Gets The Image Urls
-    const videos:Attachment[] = message.attachments.filter((attachment:Attachment) => attachment.attachment_type === "video") // Gets The Videos
-    const files:Attachment[] = message.attachments.filter((attachment:Attachment) => attachment.attachment_type !== "image" && attachment.attachment_type !== "video") // Gets The Files
+    const images:Attachment[] = message.attachments.filter((one_attachment:Attachment) => one_attachment.attachment_type === "image") // Gets The Images
+    const image_urls:string[] = images.map((one_attachment:Attachment) => getAttachmentUrl(one_attachment.attachment_url) ?? "") // Gets The Image URLs
+    const videos:Attachment[] = message.attachments.filter((one_attachment:Attachment) => one_attachment.attachment_type === "video") // Gets The Videos
+    const files:Attachment[] = message.attachments.filter((one_attachment:Attachment) => one_attachment.attachment_type !== "image" && one_attachment.attachment_type !== "video") // Gets The Files
 
     // Gets The Reactions
-    const reactions:{ emoji:string, count:number }[] = Object.values(message.message_reactions.reduce<Record<string, { emoji:string, count:number }>>((groups, reaction:MessageReaction) => {
-        groups[reaction.emoji] = { emoji: reaction.emoji, count: (groups[reaction.emoji]?.count ?? 0) + 1 }
-        return groups
-    }, {}))
+    const reactions:{ emoji:string, count:number }[] = Object.values(
+        message.message_reactions.reduce<Record<string, { emoji:string, count:number }>>(
+            (
+                groups:Record<string, {
+                    emoji:string,
+                    count:number
+                }>,
 
-    const can_swipe_edit:boolean = Platform.OS !== "web" && !!onSwipeEdit && canEditMessage(message) // Stores The Information If Swipe To Edit Is Enabled
-    const can_swipe_reply:boolean = Platform.OS !== "web" && !!onSwipeReply // Stores The Information If Swipe To Reply Is Enabled
-    const swipe_x = useSharedValue<number>(0) // Current Swipe Distance (Negative: Left / Edit, Positive: Right / Reply)
-    const has_crossed_threshold = useSharedValue<boolean>(false) // Gives Haptic Feedback Once When The Swipe Is Far Enough
+                reaction:MessageReaction
+            ) => {
+                groups[reaction.emoji] = { emoji: reaction.emoji, count: (groups[reaction.emoji]?.count ?? 0) + 1 }
+                return groups
+            }, {}
+        )
+    )
 
-    // Function For Start Editing The Message (Called From The Gesture)
+    const can_swipe_edit:boolean = Platform.OS !== "web" && !!onSwipeEdit && canEditMessage(message) // Gets The Information If Swipe To Edit Is Enabled
+    const can_swipe_reply:boolean = Platform.OS !== "web" && !!onSwipeReply // Gets The Information If Swipe To Reply Is Enabled
+    const swipe_x:SharedValue<number> = useSharedValue<number>(0) // Gets The Swipe X
+    const has_crossed_threshold:SharedValue<boolean> = useSharedValue<boolean>(false) // Gets The Information If The Swipe Has Crossed The Threshold (Gives Haptic Feedback When The Swipe Is Far Enough)
+
+    // Function For Start Editing The Message
     const startEdit = ():void => {
         onSwipeEdit?.(message)
     }
 
-    // Function For Start Replying To The Message (Called From The Gesture)
+    // Function For Start Replying To The Message
     const startReply = ():void => {
         onSwipeReply?.(message)
     }
 
-    // Swipe Left To Edit (Own Messages), Swipe Right To Reply (Any Message); Activates Only When Moving Sideways, So It Never Fights With Scrolling The Chat
-    const swipe_gesture = usePanGesture({
+    // Gets The Swipe Gesture (Swipe Left To Edit Own Messages, Swipe Right To Reply Any Message)
+    const swipe_gesture:PanGesture = usePanGesture({
         enabled: can_swipe_edit || can_swipe_reply,
         activeOffsetX: [can_swipe_edit ? -15 : -DISABLED_OFFSET, can_swipe_reply ? 15 : DISABLED_OFFSET],
         failOffsetY: [-12, 12],
 
-        onUpdate: (event) => {
-            const allowed:number = event.translationX < 0 ? (can_swipe_edit ? event.translationX : 0) : (can_swipe_reply ? event.translationX : 0) // Ignores The Direction That Is Turned Off
+        onUpdate: (event:GestureEvent<PanExtendedHandlerData>) => {
+            const allowed:number = event.translationX < 0 ? (can_swipe_edit ? event.translationX : 0) : (can_swipe_reply ? event.translationX : 0) // Checks If The Swipe Is Allowed (Ignores The Direction That Is Turned Off)
             const distance:number = Math.abs(allowed) // Gets The Distance
             const resisted:number = distance > SWIPE_MAX_DISTANCE ? SWIPE_MAX_DISTANCE + (distance - SWIPE_MAX_DISTANCE) * 0.2 : distance // Gets The Resisted
 
             swipe_x.set(allowed < 0 ? -resisted : resisted)
 
-            const is_past_threshold:boolean = distance >= SWIPE_THRESHOLD // Checks If It Is Past Threshold
+            const is_past_threshold:boolean = distance >= SWIPE_THRESHOLD // Checks If The Swipe Is Past Threshold
 
             if(is_past_threshold !== has_crossed_threshold.get()) {
                 has_crossed_threshold.set(is_past_threshold)
@@ -142,7 +157,7 @@ function MessageBubble({
             }
         },
 
-        onDeactivate: (event) => {
+        onDeactivate: (event:GestureEndEvent<PanExtendedHandlerData>) => {
             if(can_swipe_edit && -event.translationX >= SWIPE_THRESHOLD) scheduleOnRN(startEdit)
             else if(can_swipe_reply && event.translationX >= SWIPE_THRESHOLD) scheduleOnRN(startReply)
         },
@@ -150,38 +165,54 @@ function MessageBubble({
         onFinalize: () => {
             has_crossed_threshold.set(false)
             swipe_x.set(withSpring(0, { damping: 20, stiffness: 240 }))
-        },
+        }
     })
 
     // Gets The Swipe Content Style
-    const swipe_content_style = useAnimatedStyle(() => ({
-        transform: [{ translateX: swipe_x.get() }],
+    const swipe_content_style:AnimatedStyleHandle<{
+        transform:{
+            translateX:number
+        }[]
+    }> = useAnimatedStyle(() => ({
+        transform: [{ translateX: swipe_x.get() }]
     }))
 
     // Gets The Edit Icon Style
-    const edit_icon_style = useAnimatedStyle(() => ({
+    const edit_icon_style:AnimatedStyleHandle<{
+        opacity:number,
+
+        transform:{
+            scale:number
+        }[]
+    }> = useAnimatedStyle(() => ({
         opacity: interpolate(-swipe_x.get(), [16, SWIPE_THRESHOLD], [0, 1], "clamp"),
-        transform: [{ scale: interpolate(-swipe_x.get(), [16, SWIPE_THRESHOLD], [0.6, 1], "clamp") }],
+        transform: [{ scale: interpolate(-swipe_x.get(), [16, SWIPE_THRESHOLD], [0.6, 1], "clamp") }]
     }))
 
     // Gets The Reply Icon Style
-    const reply_icon_style = useAnimatedStyle(() => ({
+    const reply_icon_style:AnimatedStyleHandle<{
+        opacity:number,
+
+        transform:{
+            scale:number
+        }[]
+    }> = useAnimatedStyle(() => ({
         opacity: interpolate(swipe_x.get(), [16, SWIPE_THRESHOLD], [0, 1], "clamp"),
-        transform: [{ scale: interpolate(swipe_x.get(), [16, SWIPE_THRESHOLD], [0.6, 1], "clamp") }],
+        transform: [{ scale: interpolate(swipe_x.get(), [16, SWIPE_THRESHOLD], [0.6, 1], "clamp") }]
     }))
 
-    const post:SharedPost|null = toSharedPost(message.post) // Gets The Shared Post (Null For The Empty Object Of A Plain Message)
+    const post:SharedPost|null = toSharedPost(message.post) // Gets The Shared Post
     const post_preview:string|null = post?.media ? getMediaUrl(post.media.is_video ? (post.media.thumbnail ?? post.media.file) : post.media.file) : null // Gets The Post Preview
-    const show_likes:boolean = !!post && (!post.hide_likes || is_own) // Stores The Information If The Like Count Is Visible
+    const show_likes:boolean = !!post && (!post.hide_likes || is_own) // Stores The Information If The Like Counter Is Visible
 
-    const reply_on:ChatReplyPreview|null = message.reply_on ?? null // Gets The Quoted Message Of A Reply
+    const reply_on:ChatReplyPreview|null = message.reply_on ?? null // Gets The Reply On
     const voice_message:VoiceMessage|null = message.voice_message // Gets The Voice Message
 
     const article:Article|null = message.article // Gets The Article
     const article_image:string|null = article ? getArticleImageUrl(article) : null // Gets The Article Image
 
     // Gets The Bubble Row
-    const bubble_row = (
+    const bubble_row:JSX.Element = (
         <GestureDetector gesture = {swipe_gesture}>
             <View style = {[styles.row, is_own ? styles.row_own : styles.row_other, is_grouped_with_previous ? styles.row_grouped : null, is_group_incoming ? styles.row_in_group : null]}>
                 {is_group_incoming && is_sender_name_visible && (
@@ -207,15 +238,18 @@ function MessageBubble({
 
                 {can_swipe_reply && (
                     <Animated.View pointerEvents = "none" style = {[styles.swipe_icon, styles.swipe_icon_reply, reply_icon_style]}>
-                        <View style = {styles.swipe_icon_circle}><Icon
-                            name = "reply"
-                            size = {14}
-                            color = "primary"
-                        /></View>
+                        <View style = {styles.swipe_icon_circle}>
+                            <Icon
+                                name = "reply"
+                                size = {14}
+                                color = "primary"
+                            />
+                        </View>
                     </Animated.View>
                 )}
 
                 <Animated.View style = {[styles.swipe_content, is_own ? styles.row_own : styles.row_other, swipe_content_style]}>
+
                 <Pressable
                     onLongPress = {() => onLongPress(message)}
                     delayLongPress = {300}
@@ -244,9 +278,9 @@ function MessageBubble({
 
                     {images.length > 0 && (
                         <View style = {styles.images}>
-                            {images.map((attachment:Attachment, index:number) => (
+                            {images.map((one_image:Attachment, index:number) => (
                                 <Pressable
-                                    key = {attachment.attachment_url}
+                                    key = {one_image.attachment_url}
                                     onPress = {() => onOpenImages(image_urls, index)}
                                     accessibilityRole = "imagebutton"
                                     accessibilityLabel = {t("Zobraziť obrázok")}
@@ -263,39 +297,42 @@ function MessageBubble({
                         </View>
                     )}
 
-                    {videos.map((attachment:Attachment) => (
+                    {videos.map((one_video:Attachment) => (
                         <Pressable
-                            key = {attachment.attachment_url}
-                            onPress = {() => { const url = getAttachmentUrl(attachment.attachment_url); if(url) onOpenVideo(url) }}
+                            key = {one_video.attachment_url}
+                            onPress = {() => { const url = getAttachmentUrl(one_video.attachment_url); if(url) onOpenVideo(url) }}
                             accessibilityRole = "button"
                             accessibilityLabel = {t("Prehrať video")}
                             style = {styles.video}
                         >
-                            {!!attachment.attachment_thumbnail &&
+                            {!!one_video.attachment_thumbnail &&
                                 <Image
-                                    source = {{ uri: getAttachmentUrl(attachment.attachment_thumbnail) ?? undefined }}
+                                    source = {{ uri: getAttachmentUrl(one_video.attachment_thumbnail) ?? undefined }}
                                     style = {StyleSheet.absoluteFill}
                                     contentFit = "cover"
                                 />
                             }
-                            <View style = {styles.play}><Icon
-                                name = "play"
-                                size = {18}
-                                color = "white"
-                            /></View>
+
+                            <View style = {styles.play}>
+                                <Icon
+                                    name = "play"
+                                    size = {18}
+                                    color = "white"
+                                />
+                            </View>
                         </Pressable>
                     ))}
 
-                    {files.map((attachment:Attachment) => (
+                    {files.map((one_file:Attachment) => (
                         <Pressable
-                            key = {attachment.attachment_url}
-                            onPress = {() => onOpenFile(attachment)}
+                            key = {one_file.attachment_url}
+                            onPress = {() => onOpenFile(one_file)}
                             accessibilityRole = "button"
-                            accessibilityLabel = {`${t("Stiahnuť")}: ${attachment.original_filename}`}
+                            accessibilityLabel = {`${t("Stiahnuť")}: ${one_file.original_filename}`}
                             style = {[styles.file, is_own ? styles.file_own : null]}
                         >
                             <Icon
-                                name = {FILE_ICONS[attachment.attachment_type] ?? "file"}
+                                name = {FILE_ICONS[one_file.attachment_type] ?? "file"}
                                 size = {18}
                                 color = {is_own ? "on_primary" : "primary"}
                             />
@@ -306,9 +343,10 @@ function MessageBubble({
                                     color = {is_own ? "on_primary" : "text"}
                                     numberOfLines = {1}
                                 >
-                                    {attachment.original_filename}
+                                    {one_file.original_filename}
                                 </Text>
-                                <Text variant = "caption" color = {is_own ? "on_primary" : "text_muted"}>{getReadableSize(attachment.compressed_size || attachment.original_size)}</Text>
+
+                                <Text variant = "caption" color = {is_own ? "on_primary" : "text_muted"}>{getReadableSize(one_file.compressed_size || one_file.original_size)}</Text>
                             </View>
 
                             <Icon
@@ -334,12 +372,15 @@ function MessageBubble({
                                         contentFit = "cover"
                                         transition = {150}
                                     />
+
                                     {post.media?.is_video &&
-                                        <View style = {styles.play}><Icon
-                                            name = "play"
-                                            size = {16}
-                                            color = "white"
-                                        /></View>
+                                        <View style = {styles.play}>
+                                            <Icon
+                                                name = "play"
+                                                size = {16}
+                                                color = "white"
+                                            />
+                                        </View>
                                     }
                                 </View>
                             ) : null}
@@ -352,6 +393,7 @@ function MessageBubble({
                                         color = "primary_text"
                                         is_solid = {false}
                                     />
+
                                     <Text variant = "overline" color = "primary_text">{t("Príspevok")}</Text>
                                 </View>
 
@@ -361,6 +403,7 @@ function MessageBubble({
                                         size = {22}
                                         is_ring_hidden
                                     />
+
                                     <Text
                                         variant = "label"
                                         numberOfLines = {1}
@@ -368,6 +411,7 @@ function MessageBubble({
                                     >
                                         {formatUsername(post.user.username)}
                                     </Text>
+
                                     {post.user.subscription?.is_active &&
                                         <Icon
                                             name = "crown"
@@ -393,6 +437,7 @@ function MessageBubble({
                                             color = "text_muted"
                                             is_solid = {false}
                                         />
+
                                         {show_likes &&
                                             <Text
                                                 variant = "caption"
@@ -411,6 +456,7 @@ function MessageBubble({
                                             color = "text_muted"
                                             is_solid = {false}
                                         />
+
                                         {post.allow_comments &&
                                             <Text
                                                 variant = "caption"
@@ -452,12 +498,14 @@ function MessageBubble({
                                     transition = {150}
                                 />
                             ) : (
-                                <View style = {[styles.article_image, styles.article_placeholder]}><Icon
-                                    name = "newspaper"
-                                    size = {22}
-                                    color = "text_muted"
-                                    is_solid = {false}
-                                /></View>
+                                <View style = {[styles.article_image, styles.article_placeholder]}>
+                                    <Icon
+                                        name = "newspaper"
+                                        size = {22}
+                                        color = "text_muted"
+                                        is_solid = {false}
+                                    />
+                                </View>
                             )}
 
                             <View style = {styles.card_body}>
@@ -467,17 +515,21 @@ function MessageBubble({
                                         size = {10}
                                         color = "primary_text"
                                     />
+
                                     <Text variant = "overline" color = "primary_text">{t("Článok")}</Text>
                                 </View>
 
                                 <Text variant = "subheading" numberOfLines = {2}>{article.title}</Text>
-                                {article.description ? <Text
-                                    variant = "caption"
-                                    color = "text_secondary"
-                                    numberOfLines = {2}
-                                >
-                                    {article.description}
-                                </Text> : null}
+
+                                {article.description ? (
+                                    <Text
+                                        variant = "caption"
+                                        color = "text_secondary"
+                                        numberOfLines = {2}
+                                    >
+                                        {article.description}
+                                    </Text>
+                                ) : null}
 
                                 <View style = {styles.card_meta}>
                                     {article.average_rating !== null && (
@@ -487,6 +539,7 @@ function MessageBubble({
                                                 size = {11}
                                                 color = "premium"
                                             />
+
                                             <Text
                                                 variant = "caption"
                                                 color = "text_secondary"
@@ -504,6 +557,7 @@ function MessageBubble({
                                             color = "text_muted"
                                             is_solid = {false}
                                         />
+
                                         <Text
                                             variant = "caption"
                                             color = "text_secondary"
@@ -521,7 +575,7 @@ function MessageBubble({
 
                     {children}
 
-                    {message.content && message.message_type !== "poll" ? ( // A Poll's Text Is Its Question, Which The Poll Card Already Shows
+                    {message.content && message.message_type !== "poll" ? (
                         <Text
                             variant = "body"
                             color = {is_own ? "on_primary" : "text"}
@@ -542,6 +596,7 @@ function MessageBubble({
                                 {t("upravené")}
                             </Text>
                         }
+
                         <Text
                             variant = "caption"
                             color = {is_own ? "on_primary" : "text_muted"}
@@ -549,6 +604,7 @@ function MessageBubble({
                         >
                             {message.formatted_time}
                         </Text>
+
                         {is_own && !is_group &&
                             <Icon
                                 name = {message.is_read ? "check-double" : "check"}
@@ -560,9 +616,15 @@ function MessageBubble({
                 </Pressable>
 
                 {reactions.length > 0 && (
-                    <View style = {[styles.reactions, is_own ? styles.reactions_own : null]} accessibilityLabel = {reactions.map((reaction) => `${reaction.emoji} ${reaction.count}`).join(", ")}>
-                        {reactions.map((reaction) => (
-                            <Text key = {reaction.emoji} variant = "caption">{reaction.emoji}{reaction.count > 1 ? ` ${reaction.count}` : ""}</Text>
+                    <View style = {[styles.reactions, is_own ? styles.reactions_own : null]} accessibilityLabel = {reactions.map((one_reaction:{
+                        emoji:string,
+                        count:number
+                    }) => `${one_reaction.emoji} ${one_reaction.count}`).join(", ")}>
+                        {reactions.map((one_reaction:{
+                            emoji:string,
+                            count:number
+                        }) => (
+                            <Text key = {one_reaction.emoji} variant = "caption">{one_reaction.emoji}{one_reaction.count > 1 ? ` ${one_reaction.count}` : ""}</Text>
                         ))}
                     </View>
                 )}
@@ -573,7 +635,6 @@ function MessageBubble({
 
     if(!is_group_incoming) return bubble_row
 
-    // Group Chat: The Avatar Sits Next To The Last Bubble Of A Run, Earlier Bubbles Keep Its Space So They Stay Aligned
     return (
         <View style = {[styles.group_row, is_grouped_with_previous ? styles.row_grouped : null]}>
             {is_sender_avatar_visible ? (
@@ -615,7 +676,7 @@ const styles = StyleSheet.create({
     },
 
     row_in_group: {
-        maxWidth: "100%", // The Group Row Already Limits The Width
+        maxWidth: "100%",
         marginTop: 0,
     },
 

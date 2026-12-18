@@ -1,14 +1,18 @@
-import { ReactNode, useId } from "react"
-import { KeyboardAvoidingView, Platform, ScrollView, StyleProp, StyleSheet, View, ViewStyle } from "react-native"
-import { Edge, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
+import { useId } from "react"
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from "react-native"
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg"
 import { colors, layout, spacing } from "@/theme"
 import ThemedRefreshControl from "./ThemedRefreshControl"
 
+import type { ReactNode } from "react"
+import type { StyleProp, ViewStyle } from "react-native"
+import type { Edge } from "react-native-safe-area-context"
+
 export interface ScreenProps {
     children:ReactNode,
     header?:ReactNode, // Stays On Top While The Content Scrolls
-    footer?:ReactNode, // Stays At The Bottom Above The Home Indicator (E.g. Save Bar)
+    footer?:ReactNode, // Stays At The Bottom Above The Home Indicator (For Example Save Bar)
     is_scrollable?:boolean,
     is_keyboard_aware?:boolean, // Moves Content Above The Keyboard (Forms)
     is_padded?:boolean, // Horizontal Screen Padding

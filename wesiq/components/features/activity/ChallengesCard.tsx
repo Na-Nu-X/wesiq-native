@@ -1,30 +1,34 @@
-// Today's Challenges (Official Daily Tasks With Progress And XP)
-
 import { StyleSheet, View } from "react-native"
 import { useTranslation } from "react-i18next"
 import { Card, Icon, Skeleton, Text } from "@/components/ui"
 import { colors, radii, spacing } from "@/theme"
-import { getChallengeProgress, getChallengeRule, LiveProgressInput } from "./xp"
+import { getChallengeRule, getChallengeProgress } from "./xp"
 
+import type { ChallengeRule, LiveProgressInput } from "./xp"
 import type { OfficialTask } from "@/types/models"
 
 interface ChallengesCardProps {
     tasks:OfficialTask[],
     remaining_hours:number|null,
-    live_input:LiveProgressInput|null, // While The Timer Runs
+    live_input:LiveProgressInput|null,
     is_loading:boolean
 }
 
-export default function ChallengesCard({ tasks, remaining_hours, live_input, is_loading }:ChallengesCardProps) {
+export default function ChallengesCard({ 
+    tasks, 
+    remaining_hours, 
+    live_input, 
+    is_loading 
+}:ChallengesCardProps) {
     const { t } = useTranslation() // Initializes The Translations
-    const completed:number = tasks.filter((task:OfficialTask) => task.is_completed).length // Gets The Completed
+    const completed_official_tasks_amount:number = tasks.filter((task:OfficialTask) => task.is_completed).length // Gets The Completed Official Tasks Amount
 
     return (
         <Card padding = "lg" style = {styles.card}>
             <View style = {styles.header}>
                 <View style = {styles.flex}>
                     <Text variant = "heading" accessibilityRole = "header">{t("Dnešné výzvy")}</Text>
-                    <Text variant = "caption" color = "text_muted">{t("Splnené: {{completed}} z {{total}}", { completed, total: tasks.length })}</Text>
+                    <Text variant = "caption" color = "text_muted">{t("Splnené: {{completed}} z {{total}}", { completed: completed_official_tasks_amount, total: tasks.length })}</Text>
                 </View>
 
                 {remaining_hours !== null && (
@@ -39,23 +43,26 @@ export default function ChallengesCard({ tasks, remaining_hours, live_input, is_
                             color = "text_secondary"
                             is_solid = {false}
                         />
+
                         <Text variant = "caption" color = "text_secondary">{t("{{count}} h", { count: remaining_hours })}</Text>
                     </View>
                 )}
             </View>
 
             {is_loading && tasks.length === 0 ? (
-                <View style = {styles.list}>{[0, 1, 2].map((index:number) => (
-                    <Skeleton
-                        key = {index}
-                        height = {44}
-                        radius = {radii.md}
-                    />
-                ))}</View>
+                <View style = {styles.list}>
+                    {[0, 1, 2].map((index:number) => (
+                        <Skeleton
+                            key = {index}
+                            height = {44}
+                            radius = {radii.md}
+                        />
+                    ))}
+                </View>
             ) : (
                 <View style = {styles.list}>
                     {tasks.map((task:OfficialTask) => {
-                        const rule = getChallengeRule(task.data) // Gets The Label And Icon
+                        const rule:ChallengeRule = getChallengeRule(task.data) // Gets The Label And Icon
                         const progress:number = getChallengeProgress(task, live_input) // Gets The Progress
 
                         return (
@@ -83,6 +90,7 @@ export default function ChallengesCard({ tasks, remaining_hours, live_input, is_
                                         >
                                             {rule.label}
                                         </Text>
+
                                         <Text variant = "label" color = {task.is_completed ? "success" : "premium"}>+{task.xp} XP</Text>
                                     </View>
 

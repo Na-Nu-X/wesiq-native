@@ -1,15 +1,19 @@
 import { useEffect, useState } from "react"
 import { Platform, View, Alert } from "react-native"
-import { GoogleSignin, isSuccessResponse, SignInResponse, statusCodes } from "@react-native-google-signin/google-signin"
+import { GoogleSignin, isSuccessResponse, statusCodes } from "@react-native-google-signin/google-signin"
 import * as AppleAuthentication from "expo-apple-authentication"
 import { useTranslation } from "react-i18next"
 import { Button } from "@/components/ui"
 import { radii } from "@/theme"
 import { appleLogin, googleLogin, toServerLanguage } from "@/lib/api/endpoints/auth"
 
+import type { SignInResponse } from "@react-native-google-signin/google-signin"
+import type { LoginResponse } from "@/lib/api/endpoints/auth"
+import type { ApiResult } from "@/types/api"
+
 const ENABLE_APPLE_AUTH:boolean = false // Defines The Enable Apple Auth
-const GOOGLE_WEB_CLIENT_ID:string = "540480595540-tntaf1q3pdefl5tjcsk445ircs19dtn6.apps.googleusercontent.com" // Defines The Google Web Client ID (The ID Token's Audience, Must Match GOOGLE_WEB_CLIENT_ID On The Server)
-const GOOGLE_IOS_CLIENT_ID:string = "540480595540-hs88vg1pp6sju9k8n71nj58p247mo4nr.apps.googleusercontent.com" // Defines The Google iOS Client ID (Its Reversed Form Is The "iosUrlScheme" In app.json)
+const GOOGLE_WEB_CLIENT_ID:string = "540480595540-tntaf1q3pdefl5tjcsk445ircs19dtn6.apps.googleusercontent.com" // Defines The Google Web Client ID
+const GOOGLE_IOS_CLIENT_ID:string = "540480595540-hs88vg1pp6sju9k8n71nj58p247mo4nr.apps.googleusercontent.com" // Defines The Google iOS Client ID
 
 type SocialAuthButtonsProps = {
     onLoginSuccess:() => Promise<void>|void // Called After The Session Tokens Were Saved
@@ -28,7 +32,7 @@ export function SocialAuthButtons({ onLoginSuccess }:SocialAuthButtonsProps) {
         })
     }, [])
 
-    // Function For Handle Google Sign-In
+    // Function For Handle The Google Sign-In
     const handleGoogleSignIn = async ():Promise<void> => {
         if(is_loading) return
 
@@ -40,7 +44,7 @@ export function SocialAuthButtons({ onLoginSuccess }:SocialAuthButtonsProps) {
             const response:SignInResponse = await GoogleSignin.signIn() // Gets The Response From Google
 
             if(isSuccessResponse(response) && response.data.idToken) {
-                const login_response = await googleLogin(response.data.idToken, toServerLanguage(i18n.language)) // Sends The Google ID Token To The Server (The Language Is Used Only For A New Account)
+                const login_response:ApiResult<LoginResponse> = await googleLogin(response.data.idToken, toServerLanguage(i18n.language)) // Sends The Request To The Google Login API
 
                 if(login_response.ok) await onLoginSuccess()
                 else Alert.alert(t("Chyba"), login_response.error.message || t("Prihlásenie cez Google zlyhalo.")) // Shows The Alert
@@ -56,7 +60,7 @@ export function SocialAuthButtons({ onLoginSuccess }:SocialAuthButtonsProps) {
         }
     }
 
-    // Function For Handle Apple Sign-In
+    // Function For Handle The Apple Sign-In
     const handleAppleSignIn = async ():Promise<void> => {
         if(is_loading) return
 
@@ -72,8 +76,7 @@ export function SocialAuthButtons({ onLoginSuccess }:SocialAuthButtonsProps) {
             })
 
             if(credential.identityToken) {
-                // Apple Only Gives The Name On The First Sign-In, So It Is Sent Along With The Identity Token
-                const login_response = await appleLogin(credential.identityToken, credential.fullName?.givenName ?? "", credential.fullName?.familyName ?? "", toServerLanguage(i18n.language)) // Gets The Login Response
+                const login_response:ApiResult<LoginResponse> = await appleLogin(credential.identityToken, credential.fullName?.givenName ?? "", credential.fullName?.familyName ?? "", toServerLanguage(i18n.language)) // Sends The Request To The Apple Login API
 
                 if(login_response.ok) await onLoginSuccess()
                 else Alert.alert(t("Chyba"), login_response.error.message || t("Prihlásenie cez Apple zlyhalo.")) // Shows The Alert

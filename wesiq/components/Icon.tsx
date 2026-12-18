@@ -1,7 +1,9 @@
-import React, { useState, useRef } from "react"
-import { Pressable, StyleProp, ViewStyle, Animated, GestureResponderEvent } from "react-native"
+import { useState } from "react"
+import { Pressable, Animated } from "react-native"
 import FontAwesome6 from "@expo/vector-icons/FontAwesome6"
 import { BLUE_COLOR, DARK_BLUE_COLOR } from "@/constants/colors"
+
+import type { StyleProp, ViewStyle, GestureResponderEvent } from "react-native"
 
 type IconProps = {
     icon_name:string,

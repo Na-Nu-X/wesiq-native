@@ -1,10 +1,13 @@
-import { ReactNode } from "react"
-import { Pressable, PressableStateCallbackType, StyleSheet, View } from "react-native"
+import { Pressable, StyleSheet, View } from "react-native"
 import { colors, radii, spacing } from "@/theme"
-import Avatar, { AvatarUser } from "./Avatar"
+import Avatar from "./Avatar"
 import Text from "./Text"
 import Icon from "./Icon"
 import { formatUsername } from "@/lib/format"
+
+import type { ReactNode } from "react"
+import type { PressableStateCallbackType } from "react-native"
+import type { AvatarUser } from "./Avatar"
 
 export interface UserRowProps {
     user:AvatarUser,

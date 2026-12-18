@@ -2,7 +2,9 @@ import { Platform, Pressable, StyleSheet, Switch, View } from "react-native"
 import { colors, radii, spacing } from "@/theme"
 import { haptics } from "@/lib/haptics"
 import Text from "./Text"
-import Icon, { IconName } from "./Icon"
+import Icon from "./Icon"
+
+import type { IconName } from "./Icon"
 
 // React Native Web Uses Its Own Prop For The Thumb Color Of An Enabled Switch
 const WEB_SWITCH_PROPS:object = Platform.OS === "web" ? { activeThumbColor: colors.white } : {} // Defines The Web Switch Props

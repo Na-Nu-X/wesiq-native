@@ -1,6 +1,7 @@
 {
     "NSBluetoothAlwaysUsageDescription": "Wesiq používá Bluetooth k připojení snímače tepu během tréninku.",
     "NSHealthShareUsageDescription": "Wesiq čte tvůj tep z aplikace Zdraví, aby ho zobrazil během nahrávání tréninku.",
+    "NSHealthUpdateUsageDescription": "Wesiq pouze čte tvůj tep a nikdy nemění tvá data v aplikaci Zdraví.",
     "NSMicrophoneUsageDescription": "Wesiq používá mikrofon k nahrávání hlasových zpráv v chatu.",
     "NSPhotoLibraryUsageDescription": "Wesiq potřebuje přístup k fotkám, abys je mohl sdílet v příspěvcích a zprávách a nastavit si profilovou fotku."
 }

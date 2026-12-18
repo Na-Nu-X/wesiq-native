@@ -2,8 +2,9 @@
 
 import { apiPost, apiRequest, apiGet } from "@/lib/api/client"
 import { envelopeWith, isArrayOf, isBoolean, isNumber, isRecord, isString } from "@/lib/api/guards"
-import { toFormDataFile, UploadableFile } from "@/lib/api/upload"
+import { toFormDataFile } from "@/lib/api/upload"
 
+import type { UploadableFile } from "@/lib/api/upload"
 import type { ApiEnvelope, ApiResult } from "@/types/api"
 import type { ChatListRoom, ChatMessage, ChatPoll, ChatPollOption, ChatReceiver, ChatRoom, SharedPost } from "@/types/models"
 

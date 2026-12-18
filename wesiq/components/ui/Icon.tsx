@@ -1,9 +1,9 @@
 // Typed FontAwesome 6 Icon (Wraps @expo/vector-icons So Icon Names Are Checked By TypeScript)
 
-import { ComponentProps } from "react"
 import FontAwesome6 from "@expo/vector-icons/FontAwesome6"
 import { colors } from "@/theme"
 
+import type { ComponentProps } from "react"
 import type { ColorToken } from "@/theme"
 
 export type IconName = ComponentProps<typeof FontAwesome6>["name"]

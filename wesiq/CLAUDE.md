@@ -18,17 +18,16 @@ npm run ios          # expo start --ios
 npm run web          # expo start --web
 npm run lint         # expo lint (eslint-config-expo flat config, includes React Compiler rules)
 npm run typecheck    # tsc --noEmit (strict mode)
-EXPO_PUBLIC_USE_MOCKS=1 npm run web   # run with mock data (development builds only)
 ```
 
-There is no test suite. `/dev/ui-kit` is a development-only gallery of the shared UI components (redirects home in production). The app uses native modules (BLE, HealthKit, Health Connect, RevenueCat, `expo-dev-client`), so most features require a development build, not Expo Go. EAS profiles (`development`, `preview`, `production`) are in `eas.json`. `/ios` and `/android` are generated and git-ignored.
+There is no test suite and no mock API: every screen talks to the real backend. The app uses native modules (BLE, HealthKit, Health Connect, RevenueCat, `expo-dev-client`), so most features require a development build, not Expo Go. EAS profiles (`development`, `preview`, `production`) are in `eas.json`. `/ios` and `/android` are generated and git-ignored.
 
 ## Architecture
 
 **Routing (expo-router, typed routes, React Compiler enabled).**
-- `app/_layout.tsx` is the root `Stack`. It installs the mock API (when enabled), loads the fonts (Poppins weights + brand fonts), wraps everything in `LoggedInUserProvider` and a dark React Navigation theme, and holds the splash screen until the user and fonts are loaded. Inside the provider it links RevenueCat to the logged-in user (`syncPurchasesUser` in `lib/purchases.ts`, with the public keys from `EXPO_PUBLIC_REVENUECAT_IOS_KEY` / `EXPO_PUBLIC_REVENUECAT_ANDROID_KEY`; skipped while they're missing) and runs `hooks/useNotificationSocket.ts`, which opens `/ws/notifications/?token=…` on login, closes it on logout, reconnects after drops and schedules a local notification for new chat messages unless that chat is open.
+- `app/_layout.tsx` is the root `Stack`. It loads the fonts (Poppins weights + brand fonts), wraps everything in `LoggedInUserProvider` and a dark React Navigation theme, and holds the splash screen until the user and fonts are loaded. Inside the provider it links RevenueCat to the logged-in user (`syncPurchasesUser` in `lib/purchases.ts`, with the public keys from `EXPO_PUBLIC_REVENUECAT_IOS_KEY` / `EXPO_PUBLIC_REVENUECAT_ANDROID_KEY`; skipped while they're missing) and runs `hooks/useNotificationSocket.ts`, which opens `/ws/notifications/?token=…` on login, closes it on logout, reconnects after drops and schedules a local notification for new chat messages unless that chat is open.
 - `app/(tabs)/_layout.tsx` is the one permanent bottom tab bar: Home (`index`), `chat`, `activity`, `blog` and Profile (`me`, opens the login sheet when logged out). `chat`, `activity` and `blog` are folders with their own native `Stack` (`initialRouteName: "index"`), so detail screens (`chat/[username]`, `blog/[article]`, `activity/new|edit|copy`) push inside the tab with a back button.
-- Screens outside the tabs live in the root stack: `post/[post_id]`, `profile/[username]`, `users` (find people), `subscribe`, `(auth)/password-reset`, `dev/ui-kit`.
+- Screens outside the tabs live in the root stack: `post/[post_id]`, `profile/[username]`, `users` (find people), `subscribe`, `(auth)/password-reset`.
 - Every file in `app/` becomes a route, so don't put non-route modules there.
 - `app/(auth)/password-reset.tsx` handles the password reset email link `https://wesiq.com/<lang>/<translated slug>?password-reset-code=…` (Android App Link with `autoVerify` in `app.json`, verified against the server's `/.well-known/assetlinks.json`). `app/+native-intent.tsx` rewrites it to `/password-reset?code=…`; keep its slug list and the `app.json` paths in sync with the Django `password_reset_url` translations.
 
@@ -39,7 +38,6 @@ There is no test suite. `/dev/ui-kit` is a development-only gallery of the share
 - Expo replaces the global `fetch` with `expo/fetch`, which rejects React Native file parts (`{ uri, name, type }`) in `FormData`. `apiRequest` therefore sends `form_data` through `XMLHttpRequest` on native (React Native's networking); `uploadWithProgress` in `lib/api/upload.ts` uses XHR too. Never upload files with a plain `fetch`.
 - Many older components still call `fetch` directly; migrate them to the client when you touch them.
 - Domain models live in `types/models.ts` and mirror the server serializers (snake_case). Post IDs are public string IDs. Older components still declare local copies of these types.
-- Mock mode: `EXPO_PUBLIC_USE_MOCKS=1` in a development build makes `lib/api/mocks/install.ts` intercept every `fetch` to the API and answer from `lib/api/mocks/handlers.ts` + `data.ts`. Unknown GETs return 404 so missing mocks are visible.
 - `lib/storage.ts` holds the typed AsyncStorage keys.
 
 **Components.** Feature components live in `components/features/<feature>/` (activity, auth, account, chat, posts, profile, training-plan, upload-post) and use `components/ui`; a few older components remain in `components/pages/` (e.g. `community/DynamicVideo`, `activity/CustomVideoControls`, `articles/front_lever`). Route files in `app/` are mostly thin and compose these. Platform-specific variants use the `.web.tsx` / `.ios.tsx` suffix (e.g. `ImageViewer.web.tsx`).
@@ -52,7 +50,7 @@ There is no test suite. `/dev/ui-kit` is a development-only gallery of the share
 
 **Subscriptions.** Monthly Basic / Premium through RevenueCat (not on web). Entitlements are `basic_access` and `premium_access`; the current offering must contain packages with the identifiers `basic` and `premium` (no positional fallback), and prices come only from the store. On Android, switching plans passes a `StoreProductChangeInfo` (upgrade: prorated, downgrade: deferred) so Google Play doesn't bill two subscriptions. After a purchase or restore the app calls `sync-subscription/`; the server (`app/revenuecat.py` in the Django repo) reads the customer from RevenueCat's REST API and updates `Subscription`, and the RevenueCat webhook (`revenuecat-webhook/`) does the same on every event. The server's plan is what limits uploads.
 
-**Heart rate.** `classes/HeartRate.ts` has `HeartRateManager`, which switches between `HeartRateProvider` implementations: `TEST`, `BLE` (react-native-ble-plx), `APPLE_HEALTH` (react-native-health) and `HEALTH_CONNECT` (Android).
+**Heart rate.** `classes/HeartRate.ts` has `HeartRateManager`, which switches between `HeartRateProvider` implementations: `TEST`, `BLE` (react-native-ble-plx), `APPLE_HEALTH` (react-native-health) and `HEALTH_CONNECT` (Android). The `TEST` provider (`TestHeartRateProvider`, offered in `HeartRateChip` only in `__DEV__`) is the heart-rate test data: keep it.
 
 **Design system (dark mode only, no light theme).**
 - Tokens live in `theme/` (`colors`, `spacing`, `radii`, `layout`, `shadows`, `typography`). Use semantic color names (`colors.surface`, `colors.text_secondary`, `colors.primary_solid` for filled buttons). Text colors are checked for WCAG AA contrast.

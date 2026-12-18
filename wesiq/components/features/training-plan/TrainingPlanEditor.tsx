@@ -1,8 +1,6 @@
-// Training Plan Editor (Shared By The New, Edit And Copy Screens)
-
 import { useMemo, useState } from "react"
 import { StyleSheet, View } from "react-native"
-import DraggableFlatList, { RenderItemParams } from "react-native-draggable-flatlist"
+import DraggableFlatList from "react-native-draggable-flatlist"
 import { useTranslation } from "react-i18next"
 import { Button, Card, Header, Icon, Screen, Stepper, Text, TextField, ToggleRow } from "@/components/ui"
 import { colors, layout, radii, spacing } from "@/theme"
@@ -14,50 +12,59 @@ import { deleteTrainingPlan, saveTrainingPlan } from "@/lib/api/endpoints/traini
 import ExerciseCard from "./ExerciseCard"
 import ExerciseLibrarySheet from "./ExerciseLibrarySheet"
 import DayPicker from "./DayPicker"
-import { DEFAULT_WARM_UP_SECONDS, DraftExercise, DraftIssue, draftToRows, EditorMode, MAX_EXERCISES, MAX_TITLE_LENGTH, PlanDraft, UNIT_RULES } from "./model"
+import { DEFAULT_WARM_UP_SECONDS, draftToRows, MAX_EXERCISES, MAX_TITLE_LENGTH, UNIT_RULES } from "./model"
 import { useTrainingPlanEditor } from "./useTrainingPlanEditor"
 
+import type { RenderItemParams } from "react-native-draggable-flatlist"
+import type { DraftExercise, DraftIssue, EditorMode, PlanDraft } from "./model"
 import type { Day } from "@/types/models"
+import type { JSX } from "react"
 
 interface TrainingPlanEditorProps {
     mode:EditorMode,
     initial_draft:PlanDraft,
-    taken_days:ReadonlyMap<Day, string>, // Days Used By Other Plans
+    taken_days:ReadonlyMap<Day, string>,
     onSaved:(draft:PlanDraft) => void,
     onDeleted?:() => void,
     onBack:() => void
 }
 
-export default function TrainingPlanEditor({ mode, initial_draft, taken_days, onSaved, onDeleted, onBack }:TrainingPlanEditorProps) {
+export default function TrainingPlanEditor({ 
+    mode, 
+    initial_draft, 
+    taken_days, 
+    onSaved, 
+    onDeleted, 
+    onBack 
+}:TrainingPlanEditorProps) {
     const { t } = useTranslation() // Initializes The Translations
+
     const { draft, dispatch, issues, is_dirty } = useTrainingPlanEditor(initial_draft) // Stores The Draft
 
     const [is_library_open, setIsLibraryOpen] = useState<boolean>(false) // Stores The Information If The Exercise Library Is Open
     const [is_saving, setIsSaving] = useState<boolean>(false) // Stores The Information If The Plan Is Being Saved
     const [is_deleting, setIsDeleting] = useState<boolean>(false) // Stores The Information If The Plan Is Being Deleted
-    const [has_tried_saving, setHasTriedSaving] = useState<boolean>(false) // Stores If It Has Tried Saving (Shows Validation Errors After The First Save Attempt)
-    const [dragging_id, setDraggingId] = useState<string|null>(null) // Stores The Exercise Being Dragged
-    const [drop_count, setDropCount] = useState<number>(0) // Stores The Drop Count (Part Of The Row Keys, So Every Drop Remounts The Rows)
+    const [has_tried_saving, setHasTriedSaving] = useState<boolean>(false) // Stores The Information If It Has Tried Saving
+    const [dragging_id, setDraggingId] = useState<string|null>(null) // Stores The Dragging Exercise ID
+    const [drop_count, setDropCount] = useState<number>(0) // Stores The Drop Count
 
-    // After A Drop The Library Holds Each Row's Last Drag Offset Until The Row Reports A New Layout, Which On The New
-    // Architecture Can Race With The Animation And Leave The Offset In Place (Empty Gaps Between Exercises).
-    // New Keys Remount Only The Rows (Starting Without Any Offset); The List And Its Scroll Position Stay
-
-    // Counts How Many Times Each Library Exercise Is In The Plan (Shown In The Library)
+    // Counts How Many Times Each Exercise From The Library Is In The Plan
     const added_counts:Map<number, number> = useMemo(() => {
         const counts:Map<number, number> = new Map() // Gets The Counts
+
         draft.exercises.forEach((exercise:DraftExercise) => {
             if(exercise.library_id !== null) counts.set(exercise.library_id, (counts.get(exercise.library_id) ?? 0) + 1)
         })
-        return counts
+
+        return counts // Returns The Counts
     }, [draft.exercises])
 
-    const visible_issues:DraftIssue[] = has_tried_saving ? issues : [] // Gets The Issues To Show
+    const visible_issues:DraftIssue[] = has_tried_saving ? issues : [] // Gets The Visible Issues
     const has_title_error:boolean = visible_issues.some((issue:DraftIssue) => issue.kind === "missing_title") // Checks If It Has Title Error
     const unnamed_ids:Set<string> = new Set(visible_issues.flatMap((issue:DraftIssue) => issue.kind === "missing_exercise_name" ? [issue.local_id] : [])) // Gets The Unnamed IDs
     const is_busy:boolean = is_saving || is_deleting // Checks If It Is Busy
 
-    // Function For Go Back (Asks Before Throwing Away Changes)
+    // Function For Go Back
     const goBack = async ():Promise<void> => {
         if(is_busy) return
 
@@ -68,11 +75,15 @@ export default function TrainingPlanEditor({ mode, initial_draft, taken_days, on
                 message: t("Neuložené zmeny sa stratia."),
                 confirm_label: t("Zahodiť"),
                 cancel_label: t("Pokračovať v úpravách"),
-                is_destructive: true,
+                is_destructive: true
             })
 
             if(!is_confirmed) return
-            dispatch({ type: "reset", draft: initial_draft })
+
+            dispatch({ 
+                type: "reset", 
+                draft: initial_draft 
+            })
         }
 
         onBack()
@@ -80,31 +91,36 @@ export default function TrainingPlanEditor({ mode, initial_draft, taken_days, on
 
     // Function For Save The Plan
     const save = async ():Promise<void> => {
-        setHasTriedSaving(true) // Sets The Tried Saving State
+        setHasTriedSaving(true) // Sets The Information That It Has Tried Saving
 
         if(issues.length > 0) {
             haptics.error()
             return
         }
 
-        setIsSaving(true) // Sets The Saving State
+        setIsSaving(true) // Sets The Information That The Plan Is Being Saved
         const response = await saveTrainingPlan(draftToRows(draft)) // Sends The Plan
-        setIsSaving(false) // Sets The Saving State
+        setIsSaving(false) // Sets The Information That The Plan Isn't Being Saved
 
         if(!response.ok) {
             haptics.error()
-            showAlert(t("Chyba"), response.error.message)
+            showAlert(t("Chyba"), response.error.message) // Shows The Alert
             return
         }
 
         haptics.success()
         emitAppEvent("training_plans_changed")
-        setHasTriedSaving(false) // Sets The Tried Saving State
-        dispatch({ type: "reset", draft })
+        setHasTriedSaving(false) // Sets The Information That It Hasn't Tried Saving
+
+        dispatch({ 
+            type: "reset", 
+            draft 
+        })
+
         onSaved(draft)
     }
 
-    // Function For Delete The Plan (Edit Mode)
+    // Function For Remove The Plan
     const remove = async ():Promise<void> => {
         if(!draft.key) return
 
@@ -113,17 +129,17 @@ export default function TrainingPlanEditor({ mode, initial_draft, taken_days, on
             title: t("Odstrániť plán {{title}}?", { title: initial_draft.title || t("Tréningový plán") }),
             message: t("Plán sa natrvalo odstráni. História aktivít zostane zachovaná."),
             confirm_label: t("Odstrániť"),
-            is_destructive: true,
+            is_destructive: true
         })
 
         if(!is_confirmed) return
 
-        setIsDeleting(true) // Sets The Deleting State
+        setIsDeleting(true) // Sets The Information That The Plan Is Being Deleted
         const response = await deleteTrainingPlan(draft.key) // Sends The Request
-        setIsDeleting(false) // Sets The Deleting State
+        setIsDeleting(false) // Sets The Information That The Plan Isn't Being Deleted
 
         if(!response.ok) {
-            showAlert(t("Chyba"), response.error.message)
+            showAlert(t("Chyba"), response.error.message) // Shows The Alert
             return
         }
 
@@ -132,7 +148,7 @@ export default function TrainingPlanEditor({ mode, initial_draft, taken_days, on
         onDeleted?.()
     }
 
-    // Gets The Footer Message
+    // Gets The Issue Message
     const issue_message:string|null = visible_issues.length === 0 ? null
         : visible_issues.some((issue:DraftIssue) => issue.kind === "missing_title") ? t("Pridajte názov pre tréningový plán.")
         : visible_issues.some((issue:DraftIssue) => issue.kind === "no_exercises") ? t("Pridajte aspoň nejaký cvik pre tréningový plán.")
@@ -142,13 +158,11 @@ export default function TrainingPlanEditor({ mode, initial_draft, taken_days, on
     const titles:Record<EditorMode, string> = {
         new: t("Nový plán"),
         edit: t("Upraviť plán"),
-        copy: t("Kopírovať plán"),
+        copy: t("Kopírovať plán")
     }
 
-    // ---------- List Parts ----------
-
     // Gets The List Header
-    const list_header = (
+    const list_header:JSX.Element = (
         <View style = {styles.list_header}>
             <Card padding = "lg" style = {styles.settings_card}>
                 <TextField
@@ -171,6 +185,7 @@ export default function TrainingPlanEditor({ mode, initial_draft, taken_days, on
                     >
                         {t("Deň")}
                     </Text>
+
                     <DayPicker
                         value = {draft.day}
                         onChange = {(day:Day|null) => dispatch({ type: "set_day", day })}
@@ -213,6 +228,7 @@ export default function TrainingPlanEditor({ mode, initial_draft, taken_days, on
                 >
                     {t("Cviky")} ({draft.exercises.length})
                 </Text>
+
                 {draft.exercises.length > 1 &&
                     <Text variant = "caption" color = "text_muted">{t("Poradie zmeníte potiahnutím")}</Text>
                 }
@@ -221,7 +237,7 @@ export default function TrainingPlanEditor({ mode, initial_draft, taken_days, on
     )
 
     // Gets The List Footer
-    const list_footer = (
+    const list_footer:JSX.Element = (
         <View style = {styles.list_footer}>
             {draft.exercises.length === 0 && (
                 <Card
@@ -238,6 +254,7 @@ export default function TrainingPlanEditor({ mode, initial_draft, taken_days, on
                     </View>
 
                     <Text variant = "body_strong" align = "center">{t("Zatiaľ žiadne cviky")}</Text>
+
                     <Text
                         variant = "callout"
                         color = "text_secondary"
@@ -272,7 +289,7 @@ export default function TrainingPlanEditor({ mode, initial_draft, taken_days, on
         </View>
     )
 
-    // Function For Render One Exercise
+    // Function For Render The Exercise
     const renderItem = ({ item, getIndex, drag, isActive }:RenderItemParams<DraftExercise>) => (
         <View style = {styles.item}>
             <ExerciseCard
@@ -292,6 +309,7 @@ export default function TrainingPlanEditor({ mode, initial_draft, taken_days, on
             is_scrollable = {false}
             is_padded = {false}
             is_keyboard_aware
+
             header = {
                 <Header
                     title = {titles[mode]}
@@ -300,6 +318,7 @@ export default function TrainingPlanEditor({ mode, initial_draft, taken_days, on
                     onBack = {goBack}
                 />
             }
+
             footer = {
                 <View style = {styles.footer}>
                     {!!issue_message && (
@@ -309,6 +328,7 @@ export default function TrainingPlanEditor({ mode, initial_draft, taken_days, on
                                 size = {13}
                                 color = "danger"
                             />
+
                             <Text
                                 variant = "caption"
                                 color = "danger"
@@ -334,15 +354,18 @@ export default function TrainingPlanEditor({ mode, initial_draft, taken_days, on
                 data = {draft.exercises}
                 keyExtractor = {(exercise:DraftExercise) => `${exercise.local_id}:${drop_count}`}
                 renderItem = {renderItem}
+
                 onDragBegin = {(index:number) => {
                     haptics.light()
                     setDraggingId(draft.exercises[index]?.local_id ?? null) // Sets The Dragging ID
                 }}
+
                 onDragEnd = {({ data }:{ data:DraftExercise[] }) => {
                     setDraggingId(null) // Sets The Dragging ID
                     setDropCount((count:number) => count + 1) // Also When Dropped In Place (The Rows It Passed Hold Offsets Too)
                     dispatch({ type: "reorder_exercises", exercises: data })
                 }}
+
                 ListHeaderComponent = {list_header}
                 ListFooterComponent = {list_footer}
                 keyboardShouldPersistTaps = "handled"
@@ -357,10 +380,12 @@ export default function TrainingPlanEditor({ mode, initial_draft, taken_days, on
                 visible = {is_library_open}
                 onClose = {() => setIsLibraryOpen(false)}
                 onAddExercise = {(exercise) => dispatch({ type: "add_library_exercise", exercise })}
+
                 onAddCustom = {() => {
                     dispatch({ type: "add_custom_exercise" })
                     setIsLibraryOpen(false) // Closes So The Name Can Be Typed Right Away
                 }}
+
                 onAddWarmUp = {draft.warm_up_seconds === null ? () => dispatch({ type: "set_warm_up", seconds: DEFAULT_WARM_UP_SECONDS }) : null}
                 added_counts = {added_counts}
                 can_add = {draft.exercises.length < MAX_EXERCISES}

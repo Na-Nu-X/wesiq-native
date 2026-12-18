@@ -1,15 +1,15 @@
 import { ScrollView, View, StyleSheet, Pressable } from "react-native"
 import { PlainText as Text } from "@/components/ui/Text"
 import FontAwesome6 from "@expo/vector-icons/FontAwesome6"
-import { BLUE_COLOR, DARK_BLUE_COLOR, SECONDARY_COLOR, transparentize } from "@/constants/colors"
+import { BLUE_COLOR, SECONDARY_COLOR, transparentize } from "@/constants/colors"
 import { useTranslation } from "react-i18next"
 import { BlurView } from "expo-blur"
 import { MEDIUM_BORDER_RADIUS } from "@/constants/borders"
 import { useState } from "react"
 import { Tooltip } from "@/components/Tooltip"
+import { colors, radii, spacing } from "@/theme"
 
 import type { Profile } from "@/types/models"
-import { colors, radii, spacing } from "@/theme"
 
 type BadgesContainerProps = {
     is_found:boolean,
@@ -388,7 +388,7 @@ export default function BadgesContainer({ is_found, profile }:BadgesContainerPro
                                         profile.xp > 100000 ? { color: PURPLE_RARITY } : {},
                                     ]}
                                 >
-                                    {profile.xp < 1000 && "<1000"}
+                                    {profile.xp < 1000 && "<1K"}
                                     {profile.xp >= 1000 && profile.xp <= 5000 && "1K"}
                                     {profile.xp > 5000 && profile.xp <= 10000 && "5K"}
                                     {profile.xp > 10000 && profile.xp <= 50000 && "10K"}

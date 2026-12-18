@@ -1,12 +1,11 @@
-// Recorded Activities (Tap One To See How The Time Was Split Between Exercises)
-
 import { useState } from "react"
-import { Pressable, PressableStateCallbackType, StyleSheet, View } from "react-native"
+import { Pressable, StyleSheet, View } from "react-native"
 import { useTranslation } from "react-i18next"
 import { Button, Card, EmptyState, ErrorState, Icon, Skeleton, Text } from "@/components/ui"
 import { colors, radii, spacing } from "@/theme"
 import { getFormattedDate, getMinimalistFormattedTime } from "@/utils/time"
 
+import type { PressableStateCallbackType } from "react-native"
 import type { ApiError } from "@/types/api"
 import type { Activity, ActivitySummaryExercise } from "@/types/models"
 
@@ -19,25 +18,33 @@ interface HistoryCardProps {
     onRetry:() => void
 }
 
-export default function HistoryCard({ activities, is_loading, error, onRetry }:HistoryCardProps) {
+export default function HistoryCard({ 
+    activities, 
+    is_loading, 
+    error, 
+    onRetry 
+}:HistoryCardProps) {
     const { t } = useTranslation() // Initializes The Translations
-    const [expanded_key, setExpandedKey] = useState<string|null>(null) // Stores The Expanded Key
-    const [is_showing_all, setIsShowingAll] = useState<boolean>(false) // Stores If It Is Showing All
 
-    const shown:Activity[] = is_showing_all ? activities : activities.slice(0, COLLAPSED_COUNT) // Gets The Shown
+    const [expanded_key, setExpandedKey] = useState<string|null>(null) // Stores The Expanded Key
+    const [is_showing_all, setIsShowingAll] = useState<boolean>(false) // Stores The Information If It Is Showing All
+
+    const shown_activity:Activity[] = is_showing_all ? activities : activities.slice(0, COLLAPSED_COUNT) // Gets The Shown Activities
 
     return (
         <Card padding = "lg" style = {styles.card}>
             <Text variant = "heading" accessibilityRole = "header">{t("História")}</Text>
 
             {is_loading && activities.length === 0 ? (
-                <View style = {styles.list}>{[0, 1, 2].map((index:number) => (
-                    <Skeleton
-                        key = {index}
-                        height = {52}
-                        radius = {radii.md}
-                    />
-                ))}</View>
+                <View style = {styles.list}>
+                    {[0, 1, 2].map((index:number) => (
+                        <Skeleton
+                            key = {index}
+                            height = {52}
+                            radius = {radii.md}
+                        />
+                    ))}
+                </View>
             ) : error && activities.length === 0 ? (
                 <ErrorState error = {error} onRetry = {onRetry} />
             ) : activities.length === 0 ? (
@@ -49,7 +56,7 @@ export default function HistoryCard({ activities, is_loading, error, onRetry }:H
                 />
             ) : (
                 <View style = {styles.list}>
-                    {shown.map((activity:Activity) => {
+                    {shown_activity.map((activity:Activity) => {
                         const key:string = `${activity.end_time}:${activity.elapsed_time}` // Gets The Key
                         const summary:ActivitySummaryExercise[] = activity.training_plan_summary ?? [] // Gets The Summary
                         const total:number = summary.reduce((sum:number, item:ActivitySummaryExercise) => sum + item.elapsed_time, 0) // Gets The Total
@@ -65,11 +72,13 @@ export default function HistoryCard({ activities, is_loading, error, onRetry }:H
                                     accessibilityLabel = {`${activity.type || t("Aktivita")}, ${getMinimalistFormattedTime(activity.elapsed_time)}, ${activity.gained_xp} XP, ${getFormattedDate(activity.end_time, false)}`}
                                     style = {({ pressed }:PressableStateCallbackType) => [styles.row, pressed ? styles.pressed : null]}
                                 >
-                                    <View style = {styles.icon}><Icon
-                                        name = {summary.length > 0 ? "dumbbell" : "stopwatch"}
-                                        size = {13}
-                                        color = "primary"
-                                    /></View>
+                                    <View style = {styles.icon}>
+                                        <Icon
+                                            name = {summary.length > 0 ? "dumbbell" : "stopwatch"}
+                                            size = {13}
+                                            color = "primary"
+                                        />
+                                    </View>
 
                                     <View style = {styles.flex}>
                                         <Text variant = "body_strong" numberOfLines = {1}>{activity.type || t("Aktivita")}</Text>
@@ -78,6 +87,7 @@ export default function HistoryCard({ activities, is_loading, error, onRetry }:H
 
                                     <View style = {styles.values}>
                                         <Text variant = "label" is_tabular>{getMinimalistFormattedTime(activity.elapsed_time)}</Text>
+
                                         <Text
                                             variant = "caption"
                                             color = "premium"
@@ -105,6 +115,7 @@ export default function HistoryCard({ activities, is_loading, error, onRetry }:H
                                         {summary.map((item:ActivitySummaryExercise, index:number) => (
                                             <View key = {`${item.exercise}:${index}`} style = {styles.summary_row}>
                                                 <View style = {[styles.swatch, { backgroundColor: item.color }]} />
+
                                                 <Text
                                                     variant = "callout"
                                                     numberOfLines = {1}
@@ -112,6 +123,7 @@ export default function HistoryCard({ activities, is_loading, error, onRetry }:H
                                                 >
                                                     {item.exercise}
                                                 </Text>
+
                                                 <Text
                                                     variant = "caption"
                                                     color = "text_secondary"
@@ -119,6 +131,7 @@ export default function HistoryCard({ activities, is_loading, error, onRetry }:H
                                                 >
                                                     {getMinimalistFormattedTime(item.elapsed_time)}
                                                 </Text>
+
                                                 <Text
                                                     variant = "caption"
                                                     color = "premium"

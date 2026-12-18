@@ -5,7 +5,6 @@ import { API_URL } from "@/constants/general"
 import i18n from "@/lib/i18n"
 import { endSession, getAccessToken, recoverFromUnauthorized } from "@/lib/api/session"
 import { isApiEnvelope, isRecord } from "@/lib/api/guards"
-import { IS_MOCK_MODE } from "@/lib/api/mocks/install"
 
 import type { ApiEnvelope, ApiError, ApiErrorKind, ApiResult, HttpMethod, ResponseGuard } from "@/types/api"
 
@@ -21,7 +20,7 @@ export interface ApiRequestOptions<T> {
     signal?:AbortSignal,
     timeout_ms?:number,
     is_authenticated?:boolean, // Sends The Bearer Token (Default True)
-    headers?:Record<string, string>, // Extra Headers (E.g. X-Device-ID)
+    headers?:Record<string, string>, // Extra Headers (For Example X-Device-ID)
     guard?:ResponseGuard<T> // Validates The Response Payload
 }
 
@@ -167,7 +166,7 @@ export async function apiRequest<T extends ApiEnvelope = ApiEnvelope>(path:strin
 
     let response:HttpResponse // Gets The Response
     const url:string = buildApiUrl(path, query) // Gets The URL
-    const is_native_upload:boolean = form_data !== undefined && Platform.OS !== "web" && !IS_MOCK_MODE // The Mock API Patches fetch, So Mock Uploads Stay On fetch
+    const is_native_upload:boolean = form_data !== undefined && Platform.OS !== "web" // Native Uploads Go Through XHR (expo/fetch Rejects React Native File Parts)
 
     try {
         response = is_native_upload && form_data

@@ -1,7 +1,5 @@
-// The People Who Liked A Post (Opened By A Long Press On The Like Button) With Follow Buttons
-
 import { useState } from "react"
-import { FlatList, ListRenderItemInfo, StyleSheet, View } from "react-native"
+import { FlatList, StyleSheet, View } from "react-native"
 import { router } from "expo-router"
 import { useTranslation } from "react-i18next"
 import { Button, Divider, EmptyState, ErrorState, Sheet, UserRow, UserRowSkeleton } from "@/components/ui"
@@ -10,11 +8,14 @@ import { haptics } from "@/lib/haptics"
 import { confirmAction, showAlert } from "@/lib/alert"
 import { useApiQuery } from "@/hooks/useApiQuery"
 import { useLoggedInUser } from "@/contexts/LoggedInUserContext"
-import { FollowState, getFollowState, getToggledFollowFlags, getUsersWhoLikedPost, toggleFollow } from "@/lib/api/endpoints/users"
+import { getFollowState, getToggledFollowFlags, getUsersWhoLikedPost, toggleFollow } from "@/lib/api/endpoints/users"
 import { formatUsername } from "@/lib/format"
 
+import type { ListRenderItemInfo } from "react-native"
+import type { FollowState } from "@/lib/api/endpoints/users"
 import type { ApiEnvelope, ApiResult } from "@/types/api"
 import type { PostId, UserListItem } from "@/types/models"
+import type { JSX } from "react"
 
 export interface UsersWhoLikedPostInfo {
     id:PostId,
@@ -22,18 +23,20 @@ export interface UsersWhoLikedPostInfo {
 }
 
 interface UsersWhoLikedPostSheetProps {
-    post:UsersWhoLikedPostInfo|null, // Null = Closed
+    post:UsersWhoLikedPostInfo|null,
     onClose:() => void,
-    onFollowChange?:(user:UserListItem) => void // Lets The Feed Update The Author's Follow Button
+    onFollowChange?:(user:UserListItem) => void
 }
 
-export default function UsersWhoLikedPostSheet({ post, onClose, onFollowChange }:UsersWhoLikedPostSheetProps) {
+export default function UsersWhoLikedPostSheet({ 
+    post, 
+    onClose, 
+    onFollowChange 
+}:UsersWhoLikedPostSheetProps) {
     const { t } = useTranslation() // Initializes The Translations
     const { logged_in_user } = useLoggedInUser() // Gets The Logged In User
 
-    const [busy_ids, setBusyIds] = useState<ReadonlySet<number>>(new Set()) // Stores The Users With A Running Request
-
-    // Keeps The Last Post While The Sheet Animates Closed (Adjusted During Render) And Resets State For A New Post
+    const [busy_ids, setBusyIds] = useState<ReadonlySet<number>>(new Set()) // Stores The Busy IDs (Users With A Running Request)
     const [shown_post, setShownPost] = useState<UsersWhoLikedPostInfo|null>(post) // Stores The Shown Post
 
     if(post && post.id !== shown_post?.id) {
@@ -41,13 +44,24 @@ export default function UsersWhoLikedPostSheet({ post, onClose, onFollowChange }
         setBusyIds(new Set()) // Sets The Busy IDs
     }
 
-    // Loads The Users Who Liked The Post (Only While The Sheet Is Open)
+    // Loads The Users Who Liked The Post
     const { state, refetch, setData } = useApiQuery(
         `post_likes:${post?.id ?? ""}`,
+
         async (signal:AbortSignal) => {
-            const response = await getUsersWhoLikedPost(post?.id ?? "", signal) // Gets The Response
-            return response.ok ? { ...response, data: response.data.users } : response
+            // Sends The Request To The Get Users Who Liked Activity API
+            const loaded_users_who_liked_post_response: ApiResult<ApiEnvelope & {
+                users:UserListItem[]
+            }> = await getUsersWhoLikedPost(post?.id ?? "", signal)
+
+            return (
+                loaded_users_who_liked_post_response.ok ? { 
+                    ...loaded_users_who_liked_post_response, 
+                    data: loaded_users_who_liked_post_response.data.users 
+                } : loaded_users_who_liked_post_response
+            )
         },
+
         { is_enabled: post !== null }
     )
 
@@ -55,13 +69,13 @@ export default function UsersWhoLikedPostSheet({ post, onClose, onFollowChange }
 
     const users:UserListItem[] = state.data ?? [] // Gets The Loaded Users
 
-    // Function For Open A Profile From The List
+    // Function For Open The Profile
     const openProfile = (username:string):void => {
         onClose() // Closes The Sheet
-        router.push({ pathname: "/profile/[username]", params: { username } })
+        router.push({ pathname: "/profile/[username]", params: { username } }) // Redirects To The Profile Page
     }
 
-    // Function For Follow / Unfollow / Request / Cancel Request
+    // Function For Handle Toggle Follow
     const handleToggleFollow = async (user:UserListItem):Promise<void> => {
         if(busy_ids.has(user.id)) return
 
@@ -73,7 +87,7 @@ export default function UsersWhoLikedPostSheet({ post, onClose, onFollowChange }
                 title: t("Prestať sledovať {{username}}?", { username: user.username }),
                 message: user.private_account ? t("Ak je účet súkromný, budete musieť znova požiadať o sledovanie.") : undefined,
                 confirm_label: t("Prestať sledovať"),
-                is_destructive: true,
+                is_destructive: true
             })
 
             if(!is_confirmed) return
@@ -81,7 +95,7 @@ export default function UsersWhoLikedPostSheet({ post, onClose, onFollowChange }
 
         setBusyIds((previous:ReadonlySet<number>) => new Set(previous).add(user.id)) // Sets The Busy IDs
 
-        const response:ApiResult<ApiEnvelope> = await toggleFollow(user.id) // Sends The Request
+        const toggle_follow_response:ApiResult<ApiEnvelope> = await toggleFollow(user.id) // Sends The Request To The Toggle Follow API
 
         setBusyIds((previous:ReadonlySet<number>) => {
             const next:Set<number> = new Set(previous) // Gets The Next
@@ -89,22 +103,22 @@ export default function UsersWhoLikedPostSheet({ post, onClose, onFollowChange }
             return next
         })
 
-        if(!response.ok) {
+        if(!toggle_follow_response.ok) {
             haptics.error() // Plays The Error Haptic Feedback
-            showAlert(t("Chyba"), response.error.message)
+            showAlert(t("Chyba"), toggle_follow_response.error.message) // Shows The Alert
             return
         }
 
         haptics.success() // Plays The Success Haptic Feedback
 
-        const updated_user:UserListItem = { ...user, ...getToggledFollowFlags(user) } // Gets The User With The New Flags
+        const updated_user:UserListItem = { ...user, ...getToggledFollowFlags(user) } // Gets The Updated User
 
         setData((previous:UserListItem[]|null) => previous?.map((one_user:UserListItem) => one_user.id === user.id ? updated_user : one_user) ?? previous) // Sets The Data
         onFollowChange?.(updated_user)
     }
 
-    // Function For Render The Follow Button Of A Row
-    const renderActions = (user:UserListItem) => {
+    // Function For Render Actions
+    const renderActions = (user:UserListItem):JSX.Element|null => {
         if(!logged_in_user || user.id === logged_in_user.id) return null
 
         const is_busy:boolean = busy_ids.has(user.id) // Stores The Information If A Request Runs
@@ -122,6 +136,7 @@ export default function UsersWhoLikedPostSheet({ post, onClose, onFollowChange }
                 />
             )
         }
+
         if(follow_state === "requested") {
             return (
                 <Button
@@ -135,6 +150,7 @@ export default function UsersWhoLikedPostSheet({ post, onClose, onFollowChange }
                 />
             )
         }
+
         return (
             <Button
                 label = {t("Sledovať")}
@@ -145,9 +161,14 @@ export default function UsersWhoLikedPostSheet({ post, onClose, onFollowChange }
         )
     }
 
-    // Function For Render The List Content When It Has No Rows
-    const renderEmpty = () => {
-        if(state.status === "loading") return <View>{[0, 1, 2].map((index:number) => <UserRowSkeleton key = {index} />)}</View>
+    // Function For Render Empty
+    const renderEmpty = ():JSX.Element => {
+        if(state.status === "loading") {
+            return (
+                <View>{[0, 1, 2].map((index:number) => <UserRowSkeleton key = {index} />)}</View>
+            )
+        }
+
         if(state.status === "error") {
             return (
                 <ErrorState
@@ -157,6 +178,7 @@ export default function UsersWhoLikedPostSheet({ post, onClose, onFollowChange }
                 />
             )
         }
+
         return (
             <EmptyState
                 icon = "heart"

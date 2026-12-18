@@ -5,7 +5,6 @@ import { AppState } from "react-native"
 import { usePathname } from "expo-router"
 import i18n from "@/lib/i18n"
 import { DOMAIN } from "@/constants/general"
-import { IS_MOCK_MODE } from "@/lib/api/mocks/install"
 import { getAccessToken } from "@/lib/api/session"
 import { toSharedPost } from "@/lib/api/endpoints/chat"
 import { are_notifications_supported, cancelLocalNotification, getNotificationPermission, scheduleLocalNotification } from "@/lib/notifications"
@@ -44,7 +43,7 @@ export default function useNotificationSocket(user_id:number|null):void {
 
     // Initializes The Socket For The Logged In User
     useEffect(() => {
-        if(user_id === null || IS_MOCK_MODE) return
+        if(user_id === null) return
 
         let socket:WebSocket|null = null // Gets The Socket
         let is_closed_by_app:boolean = false // Logout / Unmount, Don't Reconnect

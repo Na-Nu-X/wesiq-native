@@ -1,5 +1,3 @@
-// The Sheets Every Activity List Needs (Comments, Options, Likes) Wired To The List's Update Functions
-
 import { useCallback, useMemo, useState } from "react"
 import CommentsSheet from "./CommentsSheet"
 import ActivityMenuSheet from "./ActivityMenuSheet"
@@ -9,15 +7,16 @@ import { addFriendsActivityComment, deleteFriendsActivityComment, getFriendsActi
 import type { FriendActivity, FriendActivityAuthor, FriendActivityId, UserListItem } from "@/types/models"
 import type { CommentsSource } from "./CommentsSheet"
 import type { UsersWhoLikedActivityInfo } from "./UsersWhoLikedActivitySheet"
+import type { JSX } from "react"
 
 interface ActivitySheetsOptions {
     updateActivity:(activity:FriendActivity) => void,
     removeActivity:(activity_id:FriendActivityId) => void,
-    updateAuthor?:(user_id:number, changes:Partial<FriendActivityAuthor>) => void, // Keeps The Author's Follow Button In Sync After A Follow From The Likes Sheet
+    updateAuthor?:(user_id:number, changes:Partial<FriendActivityAuthor>) => void,
     onRequireLogin:() => void
 }
 
-// Function For Create The Comments Source Of An Activity
+// Function For Get The Activity Comments Source
 const getActivityCommentsSource = (activity:FriendActivity):CommentsSource => ({
     key: `activity:${activity.id}`,
     comments_count: activity.comments_amount,
@@ -25,33 +24,38 @@ const getActivityCommentsSource = (activity:FriendActivity):CommentsSource => ({
     load: (page:number, signal?:AbortSignal) => getFriendsActivityComments(activity.id, page, signal),
     add: (comment:string, parent_id:number|null) => addFriendsActivityComment(activity.id, comment, parent_id),
     like: toggleFriendsActivityCommentLike,
-    remove: deleteFriendsActivityComment,
+    remove: deleteFriendsActivityComment
 })
 
-// Function For The Activity Sheets Hook
 export function useActivitySheets({ updateActivity, removeActivity, updateAuthor, onRequireLogin }:ActivitySheetsOptions) {
-    const [comments_activity, setCommentsActivity] = useState<FriendActivity|null>(null) // Stores The Activity With Open Comments
-    const [menu_activity, setMenuActivity] = useState<FriendActivity|null>(null) // Stores The Activity With Open Options
-    const [users_who_liked_activity, setUsersWhoLikedActivity] = useState<UsersWhoLikedActivityInfo|null>(null) // Stores The Activity With Open Likes
+    const [comments_activity, setCommentsActivity] = useState<FriendActivity|null>(null) // Stores The Comments Activity
+    const [menu_activity, setMenuActivity] = useState<FriendActivity|null>(null) // Stores The Menu Activity
+    const [users_who_liked_activity, setUsersWhoLikedActivity] = useState<UsersWhoLikedActivityInfo|null>(null) // Stores The Users Who Liked Activity
 
-    // Function For Update An Activity Everywhere (List And Open Sheets)
+    // Function For Handle The Activity Change
     const handleActivityChange = useCallback((activity:FriendActivity):void => {
-        updateActivity(activity)
+        updateActivity(activity) // Updates The Activity
         setMenuActivity((current:FriendActivity|null) => current?.id === activity.id ? activity : current) // Sets The Menu Activity
         setCommentsActivity((current:FriendActivity|null) => current?.id === activity.id ? activity : current) // Sets The Comments Activity
     }, [updateActivity])
 
-    const comments_source:CommentsSource|null = useMemo(() => comments_activity ? getActivityCommentsSource(comments_activity) : null, [comments_activity]) // Stable Between Renders
+    const comments_source:CommentsSource|null = useMemo(() => comments_activity ? getActivityCommentsSource(comments_activity) : null, [comments_activity]) // Gets The Comments Source
 
     // Gets The Sheets
-    const sheets = (
+    const sheets:JSX.Element = (
         <>
             <CommentsSheet
                 source = {comments_source}
                 onClose = {() => setCommentsActivity(null)}
                 onRequireLogin = {onRequireLogin}
+
                 onCommentsCountChange = {(delta:number) => {
-                    if(comments_activity) handleActivityChange({ ...comments_activity, comments_amount: Math.max(0, comments_activity.comments_amount + delta) })
+                    if(comments_activity) {
+                        handleActivityChange({ 
+                            ...comments_activity, 
+                            comments_amount: Math.max(0, comments_activity.comments_amount + delta) 
+                        })
+                    }
                 }}
             />
 

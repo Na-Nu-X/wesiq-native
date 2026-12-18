@@ -39,7 +39,7 @@ export default function MutualFollowers({ mutual_followers, mutual_followers_cou
                 ))}
             </View>
 
-            {mutual_followers_count > 3 && (<Text style = {styles.mutual_followers_count}>+{mutual_followers_count - 3} {t("ďalší")}</Text>)}
+            {mutual_followers_count > 3 && (<Text style = {styles.mutual_followers_count}>{t("+{{count}} ďalších", { count: mutual_followers_count - 3 })}</Text>)}
         </View>
     )
 }

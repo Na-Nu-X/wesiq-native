@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react"
-import { Image, StyleProp, ImageStyle } from "react-native"
+import { Image } from "react-native"
 import { useTranslation } from "react-i18next"
+
+import type { StyleProp, ImageStyle } from "react-native"
 
 interface DynamicImageProps {
     uri:string,

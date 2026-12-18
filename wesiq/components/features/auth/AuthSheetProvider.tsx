@@ -1,16 +1,17 @@
-// One Login / Registration Sheet For The Whole App (Any Screen Can Ask The User To Log In)
+import { createContext, useContext, useMemo, useState } from "react"
+import AuthSheet from "./AuthSheet"
 
-import { createContext, ReactNode, useContext, useMemo, useState } from "react"
-import AuthSheet, { AuthForm } from "./AuthSheet"
+import type { Context, ReactNode } from "react"
+import type { AuthForm } from "./AuthSheet"
 
-interface AuthSheetContextValue {
+export interface AuthSheetContextValue {
     open:(form?:AuthForm) => void
 }
 
-const AuthSheetContext = createContext<AuthSheetContextValue>({ open: () => {} })
+const AuthSheetContext:Context<AuthSheetContextValue> = createContext<AuthSheetContextValue>({ open: () => {} })
 
 export function AuthSheetProvider({ children }:{ children:ReactNode }) {
-    const [active_form, setActiveForm] = useState<AuthForm|null>(null) // Stores The Open Form
+    const [active_form, setActiveForm] = useState<AuthForm|null>(null) // Stores The Active Form
 
     const value:AuthSheetContextValue = useMemo(() => ({ open: (form:AuthForm = "login_form") => setActiveForm(form) }), []) // Gets The Value
 
@@ -22,5 +23,4 @@ export function AuthSheetProvider({ children }:{ children:ReactNode }) {
     )
 }
 
-// Function For The Auth Sheet Hook
 export const useAuthSheet = ():AuthSheetContextValue => useContext(AuthSheetContext)

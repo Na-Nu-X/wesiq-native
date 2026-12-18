@@ -1,7 +1,5 @@
-// Home: Community Feed
-
 import { useCallback, useState } from "react"
-import { ActivityIndicator, FlatList, ListRenderItemInfo, StyleSheet, View } from "react-native"
+import { ActivityIndicator, FlatList, StyleSheet, View } from "react-native"
 import { router } from "expo-router"
 import { useTranslation } from "react-i18next"
 import { Button, Chip, EmptyState, ErrorState, Header, IconButton, Screen, Skeleton, Text, TextField, ThemedRefreshControl } from "@/components/ui"
@@ -10,7 +8,7 @@ import { emitAppEvent } from "@/lib/events"
 import { useDebouncedValue } from "@/hooks/useDebouncedValue"
 import { useLoggedInUser } from "@/contexts/LoggedInUserContext"
 import { useAuthSheet } from "@/components/features/auth/AuthSheetProvider"
-import UploadPostSheet, { CompressTask } from "@/components/features/upload-post/UploadPostSheet"
+import UploadPostSheet from "@/components/features/upload-post/UploadPostSheet"
 import PostCard from "@/components/features/posts/PostCard"
 import ProcessingPostCard from "@/components/features/posts/ProcessingPostCard"
 import { PlayingVideoProvider } from "@/components/features/posts/PostVideo"
@@ -18,6 +16,9 @@ import { usePostsFeed } from "@/components/features/posts/usePostsFeed"
 import { usePostSheets } from "@/components/features/posts/usePostSheets"
 import { useUploadTracking } from "@/components/features/posts/useUploadTracking"
 
+import type { JSX } from "react"
+import type { ListRenderItemInfo } from "react-native"
+import type { CompressTask } from "@/components/features/upload-post/UploadPostSheet"
 import type { Post, ProcessingPost } from "@/types/models"
 
 export default function HomeScreen() {
@@ -32,13 +33,12 @@ export default function HomeScreen() {
     const feed = usePostsFeed(debounced_search) // Loads The Feed
     const uploads = useUploadTracking(logged_in_user !== null) // Tracks Posts Being Processed
 
-    // Function For Require Login
-    const requireLogin = useCallback(() => auth_sheet.open("login_form"), [auth_sheet])
+    const requireLogin = useCallback(() => auth_sheet.open("login_form"), [auth_sheet]) // Function For Require Login
     const sheets = usePostSheets({ updatePost: feed.updatePost, removePost: feed.removePost, updateAuthor: feed.updateAuthor, onRequireLogin: requireLogin }) // Gets The Sheets
 
     // Function For Handle A Finished Upload
     const handleUploaded = async (tasks:CompressTask[]):Promise<void> => {
-        if(tasks.length > 0) await uploads.addTasks(tasks)
+        if(tasks.length > 0) await uploads.addTasks(tasks) // Adds The Task
         emitAppEvent("posts_changed") // Photos Are Ready Immediately, Videos After Processing
     }
 
@@ -88,15 +88,27 @@ export default function HomeScreen() {
     )
 
     // Function For Render The Content When There Are No Posts
-    const renderEmpty = () => {
-        if(feed.is_loading) return <View style = {styles.skeletons}>{[0, 1].map((index:number) => (
-            <Skeleton
-                key = {index}
-                height = {420}
-                radius = {radii.lg}
-            />
-        ))}</View>
-        if(feed.error) return <ErrorState error = {feed.error} onRetry = {feed.refresh} />
+    const renderEmpty = ():JSX.Element => {
+        if(feed.is_loading) {
+            return (
+                <View style = {styles.skeletons}>
+                    {[0, 1].map((index:number) => (
+                        <Skeleton
+                            key = {index}
+                            height = {420}
+                            radius = {radii.lg}
+                        />
+                    ))}
+                </View>
+            )
+        }
+
+        if(feed.error) {
+            return (
+                <ErrorState error = {feed.error} onRetry = {feed.refresh} />
+            )
+        }
+
         if(debounced_search) {
             return (
                 <EmptyState
@@ -117,8 +129,8 @@ export default function HomeScreen() {
         )
     }
 
-    // Function For Render The End Of The Feed (Always The Same Height, So Showing The Spinner Doesn't Move The List And Re-Trigger Loading)
-    const renderFooter = () => (
+    // Function For Render The End Of The Feed
+    const renderFooter = ():JSX.Element => (
         <View style = {styles.footer}>
             {feed.is_loading_more ? (
                 <ActivityIndicator color = {colors.spinner} />
@@ -230,7 +242,7 @@ const styles = StyleSheet.create({
     },
 
     footer: {
-        height: 80, // Fixed, So The List Height Doesn't Change When The Spinner Appears Or Hides
+        height: 80,
         alignItems: "center",
         justifyContent: "center",
     },

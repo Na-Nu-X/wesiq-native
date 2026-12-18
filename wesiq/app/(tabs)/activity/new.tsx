@@ -1,5 +1,3 @@
-// New Training Plan
-
 import { useState } from "react"
 import { router } from "expo-router"
 import TrainingPlanEditor from "@/components/features/training-plan/TrainingPlanEditor"
@@ -13,7 +11,11 @@ export default function NewTrainingPlanScreen() {
     const { plans } = useMyPlans(logged_in_user !== null) // Loads The Plans (For Days Already In Use)
     const [editor_instance, setEditorInstance] = useState<number>(0) // Stores The Editor Instance (Remounts The Editor After Saving, The Tab Stays Mounted)
 
-    if(!logged_in_user) return <SignInRequired />
+    if(!logged_in_user) {
+        return (
+            <SignInRequired />
+        )
+    }
 
     return (
         <TrainingPlanEditor
@@ -25,7 +27,7 @@ export default function NewTrainingPlanScreen() {
 
             onSaved = {() => {
                 setEditorInstance((previous:number) => previous + 1) // Sets The Editor Instance
-                router.navigate("/activity")
+                router.navigate("/activity") // Redirects To The Activity Page
             }}
         />
     )

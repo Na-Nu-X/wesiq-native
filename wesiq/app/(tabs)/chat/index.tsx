@@ -1,7 +1,5 @@
-// Messages: DMs And Group Chats In One List (Newest Activity First)
-
-import { ReactNode, useCallback, useMemo, useState } from "react"
-import { FlatList, ListRenderItemInfo, Pressable, StyleSheet, View } from "react-native"
+import { useCallback, useMemo, useState } from "react"
+import { FlatList, Pressable, StyleSheet, View } from "react-native"
 import { router, useFocusEffect } from "expo-router"
 import { useTranslation } from "react-i18next"
 import { Avatar, EmptyState, ErrorState, Header, IconButton, Screen, Text, TextField, UserRowSkeleton, ThemedRefreshControl } from "@/components/ui"
@@ -17,6 +15,8 @@ import CreateGroupSheet from "@/components/features/chat/CreateGroupSheet"
 import { isChatListRoom } from "@/lib/api/endpoints/chat"
 import i18n from "@/lib/i18n"
 
+import type { ReactNode } from "react"
+import type { ListRenderItemInfo } from "react-native"
 import type { ChatListRoom, ChatPreview, ChatRoomLastMessage, UserSummary } from "@/types/models"
 
 // One Row Of The List (A DM Or A Group Chat)
@@ -35,12 +35,12 @@ const isChatPreview = (value:unknown):value is ChatPreview => isRecord(value) &&
 const isChatsResponse = envelopeWith<{ unread_chats:ChatPreview[], read_chats:ChatPreview[], rooms?:ChatListRoom[] }>({
     unread_chats: (value:unknown):value is ChatPreview[] => isArrayOf(value, isChatPreview),
     read_chats: (value:unknown):value is ChatPreview[] => isArrayOf(value, isChatPreview),
-    rooms: (value:unknown):value is ChatListRoom[]|undefined => value === undefined || isArrayOf(value, isChatListRoom), // Missing On Servers Without Rooms
+    rooms: (value:unknown):value is ChatListRoom[]|undefined => value === undefined || isArrayOf(value, isChatListRoom) // Missing On Servers Without Rooms
 })
 
 // Function For Open A DM
 const openDirectChat = (username:string):void => {
-    router.push({ pathname: "/chat/[username]", params: { username } })
+    router.push({ pathname: "/chat/[username]", params: { username } }) // Redirects To The Chat Page
 }
 
 // Function For The Preview Text Of The Last Message
@@ -52,76 +52,99 @@ const getMessagePreview = (message:ChatRoomLastMessage|null):string => {
         case "post": return i18n.t("Zdieľaný príspevok")
         case "article": return i18n.t("Zdieľaný článok")
         case "voice": return i18n.t("Hlasová správa")
-        case "poll": return message.content || i18n.t("Anketa") // The Server Already Sends "username: 📊 Question"
+        case "poll": return message.content || i18n.t("Anketa")
         default: return message.content || (message.has_attachments ? i18n.t("Príloha") : "")
     }
 }
 
 // Function For Turn The Server's Rooms Into Rows (Group Previews Start With Who Wrote The Message)
-const toConversations = (rooms:ChatListRoom[]):Conversation[] => rooms.flatMap((room:ChatListRoom):Conversation[] => {
-    const preview:string = getMessagePreview(room.last_message) // Gets The Preview
+const toConversations = (rooms:ChatListRoom[]):Conversation[] => rooms.flatMap((one_room:ChatListRoom):Conversation[] => {
+    const preview:string = getMessagePreview(one_room.last_message) // Gets The Preview
 
-    if(room.is_group) {
-        const author:string|null = room.last_message && room.last_message.message_type !== "system" && room.last_message.message_type !== "poll" ? (room.last_message.is_sender ? i18n.t("Vy") : room.last_message.sender?.username ?? null) : null // Gets The Author (A Poll Preview Already Starts With It)
-        const title:string = room.name || i18n.t("Skupina") // Gets The Title
+    if(one_room.is_group) {
+        const author:string|null = one_room.last_message && one_room.last_message.message_type !== "system" && one_room.last_message.message_type !== "poll" ? (one_room.last_message.is_sender ? i18n.t("Vy") : one_room.last_message.sender?.username ?? null) : null // Gets The Author (A Poll Preview Already Starts With It)
+        const title:string = one_room.name || i18n.t("Skupina") // Gets The Title
 
         return [{
-            key: `room:${room.room_id}`,
+            key: `room:${one_room.room_id}`,
             title,
-            preview: author && preview ? `${author}: ${preview}` : preview || i18n.t("Členovia: {{count}}", { count: room.members_count }),
-            unread_count: room.unread_count,
+            preview: author && preview ? `${author}: ${preview}` : preview || i18n.t("Členovia: {{count}}", { count: one_room.members_count }),
+            unread_count: one_room.unread_count,
             avatar: <GroupAvatar
-                avatar = {room.avatar}
+                avatar = {one_room.avatar}
                 name = {title}
                 size = {50}
             />,
-            open: () => router.push({ pathname: "/chat/group/[room_id]", params: { room_id: String(room.room_id) } }),
+            open: () => router.push({ pathname: "/chat/group/[room_id]", params: { room_id: String(one_room.room_id) } }),
         }]
     }
 
-    const user:UserSummary|null = room.user // Gets The User
+    const user:UserSummary|null = one_room.user // Gets The User
     if(!user) return []
 
     return [{
-        key: `room:${room.room_id}`,
+        key: `room:${one_room.room_id}`,
         title: user.username,
-        preview: room.last_message?.is_sender && preview ? `${i18n.t("Vy")}: ${preview}` : preview,
-        unread_count: room.unread_count,
+        preview: one_room.last_message?.is_sender && preview ? `${i18n.t("Vy")}: ${preview}` : preview,
+        unread_count: one_room.unread_count,
         avatar: <Avatar user = {user} size = {50} />,
-        open: () => openDirectChat(user.username),
+        open: () => openDirectChat(user.username)
     }]
 })
 
-// Function For Group Messages Into One Row Per Person (Servers Without Rooms; Unread First, Then Read)
+// Function For Group Messages Into One Row Per Person (Servers Without Rooms, Unread First, Then Read)
 const groupConversations = (unread:ChatPreview[], read:ChatPreview[]):Conversation[] => {
     const by_user:Map<number, { user:UserSummary, preview:string, unread_count:number }> = new Map() // Gets The By User
 
-    unread.forEach((message:ChatPreview) => {
-        const existing = by_user.get(message.sender.id) // Gets The Existing
-        by_user.set(message.sender.id, { user: message.sender, preview: existing?.preview ?? message.content ?? "", unread_count: (existing?.unread_count ?? 0) + 1 }) // Keeps The First (Newest) Message As The Preview
+    unread.forEach((one_message:ChatPreview) => {
+        // Gets The Existing
+        const existing:{
+            user:UserSummary,
+            preview:string,
+            unread_count:number
+        }|null = by_user.get(one_message.sender.id) || null
+
+        by_user.set(one_message.sender.id, { user: one_message.sender, preview: existing?.preview ?? one_message.content ?? "", unread_count: (existing?.unread_count ?? 0) + 1 }) // Keeps The First (Newest) Message As The Preview
     })
 
-    read.forEach((message:ChatPreview) => {
-        if(by_user.has(message.sender.id)) return
-        by_user.set(message.sender.id, { user: message.sender, preview: message.content ?? "", unread_count: 0 })
+    read.forEach((one_message:ChatPreview) => {
+        if(by_user.has(one_message.sender.id)) return
+        by_user.set(one_message.sender.id, { user: one_message.sender, preview: one_message.content ?? "", unread_count: 0 })
     })
 
-    return [...by_user.values()]
-        .sort((a, b) => Number(b.unread_count > 0) - Number(a.unread_count > 0))
-        .map(({ user, preview, unread_count }):Conversation => ({
-            key: `user:${user.id}`,
-            title: user.username,
-            preview,
-            unread_count,
-            avatar: <Avatar user = {user} size = {50} />,
-            open: () => openDirectChat(user.username),
-        }))
+    return (
+        [...by_user.values()].sort(
+            (
+                a:{
+                    user:UserSummary,
+                    preview:string,
+                    unread_count:number
+                }, 
+            
+                b:{
+                    user:UserSummary,
+                    preview:string,
+                    unread_count:number
+                }
+            ) => Number(b.unread_count > 0) - Number(a.unread_count > 0)
+        ).map(
+            ({ user, preview, unread_count }):Conversation => ({
+                key: `user:${user.id}`,
+                title: user.username,
+                preview,
+                unread_count,
+                avatar: <Avatar user = {user} size = {50} />,
+                open: () => openDirectChat(user.username)
+            })
+        )
+    )
 }
 
 export default function ChatsScreen() {
     const { t } = useTranslation() // Initializes The Translations
     const { logged_in_user } = useLoggedInUser() // Gets The Logged In User
     const auth_sheet = useAuthSheet() // Opens The Login Sheet
+    
     const [search, setSearch] = useState<string>("") // Stores The Search
     const [is_create_group_open, setIsCreateGroupOpen] = useState<boolean>(false) // Stores If It Is Create Group Open
 
@@ -129,7 +152,7 @@ export default function ChatsScreen() {
 
     // Initializes The Reload When The Tab Gets Focus Again (Returning From A Conversation Marks It As Read)
     useFocusEffect(useCallback(() => {
-        if(logged_in_user) reload() // Silent, So The Pull-To-Refresh Spinner Doesn't Show On Every Visit
+        if(logged_in_user) reload()
     }, [logged_in_user, reload]))
 
     // Gets The Conversations
@@ -139,7 +162,7 @@ export default function ChatsScreen() {
     }, [state.data])
 
     const query:string = search.trim().toLowerCase() // Gets The Query
-    const visible:Conversation[] = conversations.filter((conversation:Conversation) => conversation.title.toLowerCase().includes(query)) // Gets The Visible
+    const visible:Conversation[] = conversations.filter((conversation:Conversation) => conversation.title.toLowerCase().includes(query)) // Gets The Visible Conversations
 
     // Function For Render One Conversation
     const renderConversation = ({ item }:ListRenderItemInfo<Conversation>) => {
@@ -156,6 +179,7 @@ export default function ChatsScreen() {
 
                 <View style = {styles.row_text}>
                     <Text variant = "body_strong" numberOfLines = {1}>{item.title}</Text>
+
                     <Text
                         variant = "callout"
                         color = {is_unread ? "text" : "text_secondary"}
@@ -199,6 +223,7 @@ export default function ChatsScreen() {
         <Screen
             is_scrollable = {false}
             is_padded = {false}
+
             header = {
                 <Header
                     title = {t("Správy")}
@@ -213,6 +238,7 @@ export default function ChatsScreen() {
                                 variant = "soft"
                                 size = {38}
                             />
+
                             <IconButton
                                 icon = "user-plus"
                                 accessibility_label = {t("Hľadať ľudí")}
@@ -254,19 +280,26 @@ export default function ChatsScreen() {
                 }
 
                 ListEmptyComponent = {
-                    state.status === "loading" ? <View>{[0, 1, 2, 3].map((index:number) => <UserRowSkeleton key = {index} />)}</View>
-                    : state.status === "error" ? <ErrorState error = {state.error} onRetry = {refetch} />
-                    : query ? <EmptyState
-                        icon = "magnifying-glass"
-                        title = {t("Nikto sa nenašiel")}
-                        is_compact
-                    />
-                    : <EmptyState
-                        icon = "comments"
-                        title = {t("Zatiaľ žiadne správy")}
-                        message = {t("Napíšte niekomu z jeho profilu tlačidlom Správa.")}
-                        action = {{ label: t("Hľadať ľudí"), onPress: () => router.push("/users") }}
-                    />
+                    state.status === "loading" ? (
+                        <View>
+                            {[0, 1, 2, 3].map((index:number) => <UserRowSkeleton key = {index} />)}
+                        </View>
+                    ) : state.status === "error" ? (
+                        <ErrorState error = {state.error} onRetry = {refetch} />
+                    ) : query ? (
+                        <EmptyState
+                            icon = "magnifying-glass"
+                            title = {t("Nikto sa nenašiel")}
+                            is_compact
+                        />
+                    ) : (
+                        <EmptyState
+                            icon = "comments"
+                            title = {t("Zatiaľ žiadne správy")}
+                            message = {t("Napíšte niekomu z jeho profilu tlačidlom Správa.")}
+                            action = {{ label: t("Hľadať ľudí"), onPress: () => router.push("/users") }}
+                        />
+                    )
                 }
             />
 

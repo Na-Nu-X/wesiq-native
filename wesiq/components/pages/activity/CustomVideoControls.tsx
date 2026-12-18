@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { View, StyleSheet, LayoutChangeEvent, GestureResponderEvent, Platform } from "react-native"
+import { View, StyleSheet, Platform } from "react-native"
 import { PlainText as Text } from "@/components/ui/Text"
 import { SECONDARY_COLOR, BLUE_COLOR, transparentize, LIGHT_BLUE_COLOR, DARK_BLUE_COLOR, MAIN_COLOR } from "@/constants/colors"
 import { BIG_BORDER_RADIUS } from "@/constants/borders"
@@ -8,12 +8,13 @@ import { getFormattedTime } from "@/utils/time"
 import { formatDuration } from "@/lib/format"
 import { Slider } from "@miblanchard/react-native-slider"
 import { FontAwesome6 } from "@expo/vector-icons"
-import { VideoPlayer } from "expo-video"
 import { useTranslation } from "react-i18next"
 import { DOMAIN } from "@/constants/general"
-
-import type { Media } from "@/components/pages/community/Feed"
 import i18n from "@/lib/i18n"
+
+import type { LayoutChangeEvent, GestureResponderEvent } from "react-native"
+import type { VideoPlayer } from "expo-video"
+import type { Media } from "@/components/pages/community/Feed"
 
 export interface vtt {
     start:number,

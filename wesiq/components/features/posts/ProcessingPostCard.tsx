@@ -1,5 +1,3 @@
-// A Post Still Being Processed On The Server (Video Compression Progress)
-
 import { StyleSheet, View } from "react-native"
 import { Image } from "expo-image"
 import { useTranslation } from "react-i18next"
@@ -10,12 +8,18 @@ import { getMediaUrl } from "@/lib/media"
 import type { ProcessingPost } from "@/types/models"
 import type { TrackedTask } from "./useUploadTracking"
 
-export default function ProcessingPostCard({ post, tasks }:{ post:ProcessingPost, tasks:TrackedTask[] }) {
+interface ProcessingPostCardProps {
+    post:ProcessingPost, 
+    tasks:TrackedTask[]
+}
+
+export default function ProcessingPostCard({ post, tasks }:ProcessingPostCardProps) {
     const { t } = useTranslation() // Initializes The Translations
-    const post_tasks:TrackedTask[] = tasks.filter((task:TrackedTask) => task.post_id === post.id) // Gets The Tasks Of The Post
-    const has_failed:boolean = post_tasks.some((task:TrackedTask) => task.state === "FAILURE") // Checks If It Has Failed
+
+    const post_tasks:TrackedTask[] = tasks.filter((task:TrackedTask) => task.post_id === post.id) // Gets The Post Tasks
+    const has_failed:boolean = post_tasks.some((task:TrackedTask) => task.state === "FAILURE") // Checks If The Processing Has Failed
     const progress:number = post_tasks.length > 0 ? Math.round(post_tasks.reduce((total:number, task:TrackedTask) => total + task.progress, 0) / post_tasks.length) : 0 // Gets The Progress
-    const thumbnail:string|null = getMediaUrl(post.media[0]?.thumbnail ?? post.media[0]?.file) // Gets The Preview
+    const thumbnail:string|null = getMediaUrl(post.media[0]?.thumbnail ?? post.media[0]?.file) // Gets The Thumbnail
 
     return (
         <Card
@@ -24,19 +28,24 @@ export default function ProcessingPostCard({ post, tasks }:{ post:ProcessingPost
             accessibility_label = {has_failed ? t("Príspevok sa nepodarilo spracovať") : `${t("Spracováva sa príspevok")} ${progress}%`}
         >
             <View style = {styles.thumbnail}>
-                {thumbnail ? <Image
-                    source = {{ uri: thumbnail }}
-                    style = {StyleSheet.absoluteFill}
-                    contentFit = "cover"
-                /> : <Icon
-                    name = "film"
-                    size = {16}
-                    color = "primary"
-                />}
+                {thumbnail ? (
+                    <Image
+                        source = {{ uri: thumbnail }}
+                        style = {StyleSheet.absoluteFill}
+                        contentFit = "cover"
+                    />
+                ) : (
+                    <Icon
+                        name = "film"
+                        size = {16}
+                        color = "primary"
+                    />
+                )}
             </View>
 
             <View style = {styles.body}>
                 <Text variant = "body_strong">{has_failed ? t("Príspevok sa nepodarilo spracovať") : t("Spracováva sa príspevok")}</Text>
+
                 {!!post.description &&
                     <Text
                         variant = "caption"

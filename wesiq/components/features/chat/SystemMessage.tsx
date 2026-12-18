@@ -1,6 +1,3 @@
-// System Messages In A Chat ("@martin pridal používateľa @lucia"): A Centered Caption Between Hairlines, Usernames Highlighted And Tappable
-// The Message That Created The Group Is Shown As An Intro Card At The Top Of The Conversation
-
 import { memo } from "react"
 import { StyleSheet, View } from "react-native"
 import { router } from "expo-router"
@@ -11,22 +8,23 @@ import GroupAvatar from "./GroupAvatar"
 
 import type { ChatRoom } from "@/types/models"
 
-const HANDLE_PATTERN:RegExp = /(@[A-Za-z0-9._]+)/g // Usernames Contain Letters, Digits, Dots And Underscores
+const HANDLE_PATTERN:RegExp = /(@[A-Za-z0-9._]+)/g // Defines The Handle Pattern
 
 interface SystemMessageProps {
     text:string,
     formatted_time?:string
 }
 
-// Function For Open A Profile From A Handle
+// Function For Open The Profile
 const openProfile = (handle:string):void => {
-    router.push({ pathname: "/profile/[username]", params: { username: handle.slice(1) } })
+    router.push({ pathname: "/profile/[username]", params: { username: handle.slice(1) } }) // Redirects To The Profile
 }
 
-// Function For Render The Text With Highlighted, Tappable Usernames
+// Function For Render The Highlighted Text
 function HighlightedText({ text }:{ text:string }) {
     const { t } = useTranslation() // Initializes The Translations
-    const parts:string[] = text.split(HANDLE_PATTERN) // Odd Indexes Are The Handles
+
+    const parts:string[] = text.split(HANDLE_PATTERN) // Gets The Parts
 
     return (
         <Text
@@ -34,19 +32,19 @@ function HighlightedText({ text }:{ text:string }) {
             color = "text_secondary"
             style = {styles.centered}
         >
-            {parts.map((part:string, index:number) => index % 2 === 1 ? (
+            {parts.map((one_part:string, index:number) => index % 2 === 1 ? (
                 <Text
                     key = {index}
                     variant = "caption"
                     color = "text"
-                    onPress = {() => openProfile(part)}
+                    onPress = {() => openProfile(one_part)}
                     accessibilityRole = "link"
                     accessibilityHint = {t("Zobraziť profil")}
                     style = {styles.handle}
                 >
-                    {part}
+                    {one_part}
                 </Text>
-            ) : part)}
+            ) : one_part)}
         </Text>
     )
 }
@@ -58,6 +56,7 @@ function SystemMessage({ text, formatted_time }:SystemMessageProps) {
 
             <View style = {styles.pill}>
                 <HighlightedText text = {text} />
+
                 {!!formatted_time &&
                     <Text
                         variant = "caption"
@@ -76,11 +75,11 @@ function SystemMessage({ text, formatted_time }:SystemMessageProps) {
 
 interface GroupIntroProps {
     room:ChatRoom,
-    text:string, // "@patrik vytvoril skupinu …"
+    text:string,
     formatted_time?:string
 }
 
-// Function For Render The Start Of A Group Conversation (Photo, Name, Who Created It, Members)
+// Function For Render The Group Intro (Photo, Name, Who Created It, Members)
 export const GroupIntro = memo(function GroupIntro({ room, text, formatted_time }:GroupIntroProps) {
     const { t } = useTranslation() // Initializes The Translations
 
@@ -100,6 +99,7 @@ export const GroupIntro = memo(function GroupIntro({ room, text, formatted_time 
                 >
                     {room.name ?? t("Skupina")}
                 </Text>
+
                 <HighlightedText text = {text} />
 
                 <Text

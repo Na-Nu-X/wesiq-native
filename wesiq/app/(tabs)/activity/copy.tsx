@@ -1,5 +1,5 @@
-import { JSX, useState } from "react"
-import { FlatList, ListRenderItemInfo, ScrollView, StyleSheet, View } from "react-native"
+import { useState } from "react"
+import { FlatList, ScrollView, StyleSheet, View } from "react-native"
 import { router } from "expo-router"
 import { useTranslation } from "react-i18next"
 import { Chip, EmptyState, ErrorState, Header, Screen, Skeleton, Text, TextField, ThemedRefreshControl } from "@/components/ui"
@@ -10,11 +10,14 @@ import LockedPlanCard from "@/components/features/training-plan/LockedPlanCard"
 import SignInRequired from "@/components/features/training-plan/SignInRequired"
 import OfficialPlanDetails, { getOfficialPlanDetailsLabel } from "@/components/features/training-plan/OfficialPlanDetails"
 import { useOfficialPlanLabels } from "@/components/features/training-plan/useOfficialPlanLabels"
-import { draftFromRows, getOfficialPlanTags, isOfficialPlanInCategory, isOfficialPlanMatchingQuery, OfficialPlanSort, PlanSummary, sortOfficialPlans } from "@/components/features/training-plan/model"
+import { draftFromRows, getOfficialPlanTags, isOfficialPlanInCategory, isOfficialPlanMatchingQuery, sortOfficialPlans } from "@/components/features/training-plan/model"
 import { getTakenDays, useMyPlans, useOfficialPlans } from "@/components/features/training-plan/usePlans"
 import { useLoggedInUser } from "@/contexts/LoggedInUserContext"
 import { useAuthSheet } from "@/components/features/auth/AuthSheetProvider"
 
+import type { JSX } from "react"
+import type { ListRenderItemInfo } from "react-native"
+import type { OfficialPlanSort, PlanSummary } from "@/components/features/training-plan/model"
 import type { OfficialTrainingPlanExercise } from "@/types/models"
 
 type OfficialPlan = PlanSummary<OfficialTrainingPlanExercise>
@@ -180,30 +183,32 @@ export default function CopyTrainingPlanScreen() {
                 keyExtractor = {(plan:OfficialPlan) => plan.key}
                 renderItem = {renderPlan}
                 ListHeaderComponent = {list_header}
-
-                refreshControl = {
-                    <ThemedRefreshControl refreshing = {is_refreshing} onRefresh = {refetch} />
-                }
-
+                refreshControl = {<ThemedRefreshControl refreshing = {is_refreshing} onRefresh = {refetch} />}
                 keyboardShouldPersistTaps = "handled"
                 keyboardDismissMode = "on-drag"
                 contentContainerStyle = {styles.list_content}
 
                 ListEmptyComponent = {
-                    state.status === "loading" ? <View style = {styles.skeletons}>{[0, 1, 2].map((index:number) => (
-                        <Skeleton
-                            key = {index}
-                            height = {132}
-                            radius = {radii.lg}
+                    state.status === "loading" ? (
+                        <View style = {styles.skeletons}>
+                            {[0, 1, 2].map((index:number) => (
+                                <Skeleton
+                                    key = {index}
+                                    height = {132}
+                                    radius = {radii.lg}
+                                />
+                            ))}
+                        </View>
+                    ) : state.status === "error" ? (
+                        <ErrorState error = {state.error} onRetry = {refetch} />
+                    ) : (
+                        <EmptyState
+                            icon = "clipboard-list"
+                            title = {is_filtered ? t("Nenašli sa žiadne plány.") : t("Žiadne plány")}
+                            message = {query ? t("Skúste iné slovo.") : undefined}
+                            is_compact
                         />
-                    ))}</View>
-                    : state.status === "error" ? <ErrorState error = {state.error} onRetry = {refetch} />
-                    : <EmptyState
-                        icon = "clipboard-list"
-                        title = {is_filtered ? t("Nenašli sa žiadne plány.") : t("Žiadne plány")}
-                        message = {query ? t("Skúste iné slovo.") : undefined}
-                        is_compact
-                    />
+                    )
                 }
             />
         </Screen>

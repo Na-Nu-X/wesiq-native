@@ -1,8 +1,9 @@
 // Account Endpoints (edit-account Handles Profile Edits, Privacy Settings And Account Deletion)
 
 import { apiRequest } from "@/lib/api/client"
-import { toFormDataFile, UploadableFile } from "@/lib/api/upload"
+import { toFormDataFile } from "@/lib/api/upload"
 
+import type { UploadableFile } from "@/lib/api/upload"
 import type { ApiEnvelope, ApiResult } from "@/types/api"
 import type { SubscriptionInfo } from "@/types/models"
 

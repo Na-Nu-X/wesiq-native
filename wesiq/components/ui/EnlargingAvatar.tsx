@@ -1,8 +1,10 @@
-import { useRef, useState } from "react"
+import { useState } from "react"
 import { Animated, Dimensions, Modal, Pressable, StyleSheet } from "react-native"
-import Avatar, { AvatarProps } from "./Avatar"
+import Avatar from "./Avatar"
 import { getProfilePictureUrl } from "@/lib/media"
 import { MAIN_COLOR, transparentize } from "@/constants/colors"
+
+import type { AvatarProps } from "./Avatar"
 
 export interface EnlargingAvatarProps extends AvatarProps {
     enlarged_size?:number,
@@ -21,7 +23,7 @@ export default function EnlargingAvatar({
     onPress
 }:EnlargingAvatarProps) {
     const [is_visible, setIsVisible] = useState<boolean>(false) // Stores The Information If The Preview Modal Is Open
-    const progress:Animated.Value = useRef(new Animated.Value(0)).current // Stores The Open / Close Animation Progress
+    const [progress] = useState<Animated.Value>(() => new Animated.Value(0)) // Stores The Open / Close Animation Progress (Created Once, Not Read From A Ref During Render)
     const has_picture:boolean = getProfilePictureUrl(user) !== null // Stores The Information If The User Has A Profile Picture
 
     // Function For Open The Preview

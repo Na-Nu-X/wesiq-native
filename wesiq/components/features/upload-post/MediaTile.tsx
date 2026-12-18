@@ -1,5 +1,3 @@
-// One Selected Photo / Video In The Upload Flow (Preview, Order, Remove, Mute, Cover, Validation)
-
 import { StyleSheet, View } from "react-native"
 import { Image } from "expo-image"
 import { useVideoPlayer, VideoView } from "expo-video"
@@ -9,9 +7,10 @@ import { colors, layout, radii, spacing } from "@/theme"
 import { formatDuration, formatMegabytes } from "./mediaRules"
 
 import type { DraftMedia, MediaIssue } from "./mediaRules"
+import type { VideoPlayer } from "expo-video"
 
 export const TILE_WIDTH:number = 132 // Defines The Tile Width
-export const TILE_HEIGHT:number = 165 // 4:5 Like The Feed
+export const TILE_HEIGHT:number = 165 // Defines The Tile Height
 
 interface MediaTileProps {
     media:DraftMedia,
@@ -24,8 +23,18 @@ interface MediaTileProps {
     onPickCover:() => void
 }
 
-export default function MediaTile({ media, index, count, issue, onRemove, onMove, onToggleMute, onPickCover }:MediaTileProps) {
+export default function MediaTile({ 
+    media, 
+    index, 
+    count, 
+    issue, 
+    onRemove, 
+    onMove, 
+    onToggleMute, 
+    onPickCover 
+}:MediaTileProps) {
     const { t } = useTranslation() // Initializes The Translations
+    
     const position_label:string = t("Položka {{position}} z {{count}}", { position: index + 1, count }) // Gets The Position Label
 
     // Function For Get The Issue Text
@@ -79,6 +88,7 @@ export default function MediaTile({ media, index, count, issue, onRemove, onMove
                                 size = {9}
                                 color = "white"
                             />
+
                             {media.duration_seconds !== null &&
                                 <Text
                                     variant = "caption"
@@ -107,6 +117,7 @@ export default function MediaTile({ media, index, count, issue, onRemove, onMove
                             size = {12}
                             color = "white"
                         />
+
                         <Text
                             variant = "caption"
                             color = "white"
@@ -135,7 +146,9 @@ export default function MediaTile({ media, index, count, issue, onRemove, onMove
                         size = {30}
                         icon_color = {media.cover ? "primary" : "text_secondary"}
                     />
-                ) : <View style = {styles.spacer} />}
+                ) : (
+                    <View style = {styles.spacer} />
+                )}
 
                 <IconButton
                     icon = "chevron-right"
@@ -149,10 +162,10 @@ export default function MediaTile({ media, index, count, issue, onRemove, onMove
     )
 }
 
-// Function For Render The First Frame Of A Video
+// Function For Render The Video Preview
 function VideoPreview({ uri }:{ uri:string }) {
     // Gets The Player
-    const player = useVideoPlayer(uri, (video_player) => {
+    const player:VideoPlayer = useVideoPlayer(uri, (video_player) => {
         video_player.muted = true
         video_player.loop = false
     })
@@ -222,7 +235,7 @@ const styles = StyleSheet.create({
     },
 
     video_bar_raised: {
-        bottom: 34, // Leaves Room For The Issue Banner
+        bottom: 34,
     },
 
     duration: {

@@ -2,7 +2,7 @@
 // React Context Passes Through Modals, So A FlatList In A Sheet Opened From A Feed Item Thinks It's Nested
 // In The Feed List And Renders Without Its Own ScrollView (No Scrolling, No contentContainerStyle).
 
-import { ComponentType, ReactNode } from "react"
+import type { ComponentType, ReactNode } from "react"
 
 type Resetter = ComponentType<{ children:ReactNode }>
 

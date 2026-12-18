@@ -14,9 +14,9 @@ export interface StepperProps {
     min?:number,
     max?:number,
     step?:number,
-    label?:string, // Visible Caption Under The Value (E.g. "reps")
-    accessibility_label:string, // E.g. "Repetitions Of Set 1"
-    formatValue?:(value:number) => string, // Display Formatting (E.g. Seconds As "1:30")
+    label?:string, // Visible Caption Under The Value (For Example "reps")
+    accessibility_label:string, // For Example "Repetitions Of Set 1"
+    formatValue?:(value:number) => string, // Display Formatting (For Example Seconds As "1:30")
     is_compact?:boolean // Smaller Buttons (Two Steppers In One Row)
 }
 

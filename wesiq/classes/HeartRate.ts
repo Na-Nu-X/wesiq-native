@@ -1,31 +1,32 @@
-// Heart Rate Sources: A Bluetooth Strap (Live), Apple Health / Health Connect (Delayed: Watches Sync Their Samples In Batches) And Test Data
-
-import { BleManager, Characteristic, Device, State, Subscription } from "react-native-ble-plx"
+import { BleManager, State } from "react-native-ble-plx"
 import { Buffer } from "buffer"
 import { PermissionsAndroid, Platform } from "react-native"
-import AppleHealthKit, { HealthKitPermissions, HealthValue } from "react-native-health"
+import AppleHealthKit from "react-native-health"
 import { getSdkStatus, initialize, readRecords, requestPermission, SdkAvailabilityStatus } from "react-native-health-connect"
 import i18n from "@/lib/i18n"
 
+import type { Characteristic, Device, Subscription } from "react-native-ble-plx"
+import type { PermissionStatus } from "react-native"
+import type { HealthKitPermissions, HealthValue } from "react-native-health"
+import type { ReadRecordsResult } from "react-native-health-connect"
+
 export type HeartRateSourceType = "TEST"|"BLE"|"APPLE_HEALTH"|"HEALTH_CONNECT"
 
-// Reasons Why A Source Couldn't Connect ("cancelled" = Another Source Was Picked Or The Connection Was Stopped Meanwhile)
 export type HeartRateConnectError = "permission"|"bluetooth_off"|"not_found"|"unavailable"|"failed"|"cancelled"
-export type HeartRateConnectResult = { ok:true } | { ok:false, error:HeartRateConnectError }
+export type HeartRateConnectResult = { ok:true }|{ ok:false, error:HeartRateConnectError }
 
 export interface HeartRateProvider {
     connect(device_id?:string):Promise<HeartRateConnectResult>,
     disconnect():void,
-    onHeartRateUpdate(callback:(bpm:number|null) => void):void, // Null = No Recent Value
+    onHeartRateUpdate(callback:(bpm:number|null) => void):void,
     onConnectionLost?(callback:() => void):void
 }
 
 const CONNECTED:HeartRateConnectResult = { ok: true } // Defines The Connected
-// Function For Fail
-const fail = (error:HeartRateConnectError):HeartRateConnectResult => ({ ok: false, error })
+const fail = (error:HeartRateConnectError):HeartRateConnectResult => ({ ok: false, error }) // Function For Fail
 
-const HEALTH_POLL_MS:number = 5000 // How Often Apple Health / Health Connect Are Read
-const MAX_SAMPLE_AGE_MS:number = 5 * 60 * 1000 // Older Health Samples Aren't Shown (Watches Sync Every Few Minutes)
+const HEALTH_POLL_MS:number = 5000 // Defines The Time How Often Apple Health / Health Connect Are Read
+const MAX_SAMPLE_AGE_MS:number = 5 * 60 * 1000 // Defines The Max Sample Time (Older Health Samples Aren't Shown)
 
 export class HeartRateManager {
     private active_provider:HeartRateProvider|null = null // Stores The Active Provider
@@ -37,30 +38,30 @@ export class HeartRateManager {
         onConnectionLost?:() => void,
         ble_device_id?:string
     ):Promise<HeartRateConnectResult> {
-        this.stopMonitoring() // Disconnects (And Cancels) The Previous Provider
+        this.stopMonitoring() // Stops Monitoring
 
-        let provider:HeartRateProvider // Gets The Provider
+        let provider:HeartRateProvider // Stores The Provider
 
-        if(source_type === "TEST") provider = new TestHeartRateProvider()
-        else if(source_type === "BLE") provider = new BleHeartRateProvider()
-        else if(source_type === "APPLE_HEALTH") provider = new HealthKitHeartRateProvider()
-        else provider = new HealthConnectHeartRateProvider()
+        if(source_type === "TEST") provider = new TestHeartRateProvider() // Sets The Test Heart Rate Provider
+        else if(source_type === "BLE") provider = new BleHeartRateProvider() // Sets The BLE Heart Rate Provider
+        else if(source_type === "APPLE_HEALTH") provider = new HealthKitHeartRateProvider() // Sets The Health Kit Heart Rate Provider
+        else provider = new HealthConnectHeartRateProvider() // Sets The Health Connect Heart Rate Provider
 
-        this.active_provider = provider
+        this.active_provider = provider // Sets The Active Provider
 
-        const result:HeartRateConnectResult = await provider.connect(ble_device_id).catch(() => fail("failed")) // Connects
+        const result:HeartRateConnectResult = await provider.connect(ble_device_id).catch(() => fail("failed")) // Tries To Connect
 
         if(this.active_provider !== provider) {
-            provider.disconnect()
-            return fail("cancelled") // Another Source Was Picked While Connecting
+            provider.disconnect() // Disconnects The Provider
+            return fail("cancelled") // Returns The Fail
         }
 
         if(!result.ok) {
-            this.active_provider = null
+            this.active_provider = null // Removes The Active Provider
             return result
         }
 
-        provider.onHeartRateUpdate(onBpmChange)
+        provider.onHeartRateUpdate(onBpmChange) // Updates The Heart Rate
         if(onConnectionLost) provider.onConnectionLost?.(onConnectionLost)
 
         return result
@@ -75,7 +76,7 @@ export class HeartRateManager {
     }
 }
 
-// Test Purposes
+// Test Heart Rate Provider
 export class TestHeartRateProvider implements HeartRateProvider {
     private timer_id:ReturnType<typeof setInterval>|null = null // Stores The Timer ID
 
@@ -87,7 +88,7 @@ export class TestHeartRateProvider implements HeartRateProvider {
     // Function For Disconnect
     disconnect():void {
         if(this.timer_id) clearInterval(this.timer_id) // Clears The Interval
-        this.timer_id = null
+        this.timer_id = null // Sets The Timer ID
     }
 
     // Function For Update The Heart Rate
@@ -100,33 +101,33 @@ export class TestHeartRateProvider implements HeartRateProvider {
     }
 }
 
-// BLE Devices (Chest Straps And Armbands With The Standard Heart Rate Service)
+// BLE Devices (Chest Straps Or Armbands)
 const HEART_RATE_SERVICE_UUID:string = "180D" // Defines The Heart Rate Service UUID
 const HEART_RATE_CHARACTERISTIC_UUID:string = "2A37" // Defines The Heart Rate Characteristic UUID
-const BLUETOOTH_STATE_TIMEOUT_MS:number = 30000 // Waits For Bluetooth To Be Ready (Includes The First iOS Permission Prompt)
-const SCAN_TIMEOUT_MS:number = 15000 // Gives Up When No Sensor Is Found
-const SCAN_SETTLE_MS:number = 1500 // After The First Sensor, Keeps Scanning Briefly To Pick The Closest One
+const BLUETOOTH_STATE_TIMEOUT_MS:number = 30000 // Defines The Bluetooth State Timeout (Waits For Bluetooth To Be Ready)
+const SCAN_TIMEOUT_MS:number = 15000 // Defines The Scan Timeout (Gives Up When No Sensor Is Found)
+const SCAN_SETTLE_MS:number = 1500 // Defines The Scan Settle Time (After The First Sensor, Keeps Scanning Briefly To Pick The Closest One)
 
-let ble_manager:BleManager|null = null // One Shared Manager (The Library Is A Singleton), Created On First Use
+let ble_manager:BleManager|null = null // Stores The BLE Manager
 
 // Function For Get The Shared BLE Manager
 const getBleManager = ():BleManager => {
-    if(!ble_manager) ble_manager = new BleManager()
+    if(!ble_manager) ble_manager = new BleManager() // Sets The BLE Manager
     return ble_manager
 }
 
-// Function For Wait Until Bluetooth Reports A Settled State (Unknown / Resetting Right After Start)
+// Function For Wait For Bluetooth State
 const waitForBluetoothState = (manager:BleManager):Promise<State> => {
     return new Promise((resolve) => {
         let is_done:boolean = false // Checks If It Is Done
-        let subscription:Subscription|null = null // Gets The Subscription
+        let subscription:Subscription|null = null // Stores The Subscription
 
         // Function For Finish
         const finish = (state:State):void => {
             if(is_done) return
-            is_done = true
-            clearTimeout(timer)
-            subscription?.remove()
+            is_done = true // Sets The Information That It Is Done
+            clearTimeout(timer) // Clears The Timeout
+            subscription?.remove() // Removes The Subscription
             resolve(state)
         }
 
@@ -140,11 +141,12 @@ const waitForBluetoothState = (manager:BleManager):Promise<State> => {
     })
 }
 
+// BLE Heart Rate Provider
 export class BleHeartRateProvider implements HeartRateProvider {
     private active_device:Device|null = null // Stores The Active Device
-    private is_cancelled:boolean = false // Stores The Information If The Connection Was Stopped
-    private stop_scan:(() => void)|null = null // Stops A Running Scan
-    private monitor_subscription:Subscription|null = null
+    private is_cancelled:boolean = false // Stores The Information If The Connection Was Cancelled
+    private stop_scan:(() => void)|null = null // Stops The Scan
+    private monitor_subscription:Subscription|null = null // Stores The Monitor Subscription
     private disconnect_subscription:Subscription|null = null
     private on_connection_lost:(() => void)|null = null
 
@@ -153,7 +155,6 @@ export class BleHeartRateProvider implements HeartRateProvider {
         if(Platform.OS !== "android") return true
 
         if(Platform.Version >= 31) {
-            // Gets The Granted
             const granted = await PermissionsAndroid.requestMultiple([
                 PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN,
                 PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT
@@ -165,11 +166,12 @@ export class BleHeartRateProvider implements HeartRateProvider {
             )
         }
 
-        const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION) // Android 11 And Older Need Location For Scanning
+        const granted:PermissionStatus = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION)
+
         return granted === PermissionsAndroid.RESULTS.GRANTED
     }
 
-    // Function For Scan For The Closest Heart Rate Sensor (Null = None Found Or Cancelled)
+    // Function For Scan For The Closest Heart Rate Sensor
     private scan(manager:BleManager):Promise<Device|null> {
         return new Promise((resolve) => {
             let best_device:Device|null = null // Gets The Best Device
@@ -179,10 +181,10 @@ export class BleHeartRateProvider implements HeartRateProvider {
             // Function For Finish
             const finish = (device:Device|null):void => {
                 if(is_done) return
-                is_done = true
-                clearTimeout(timeout_timer)
-                if(settle_timer) clearTimeout(settle_timer)
-                manager.stopDeviceScan()
+                is_done = true // Sets The Information That It Is Done
+                clearTimeout(timeout_timer) // Clears The Timeout
+                if(settle_timer) clearTimeout(settle_timer) // Clears The Timeout
+                manager.stopDeviceScan() // Stops The Device Scan
                 this.stop_scan = null
                 resolve(device)
             }
@@ -208,27 +210,27 @@ export class BleHeartRateProvider implements HeartRateProvider {
     // Function For Connect To The Device
     async connect(device_id?:string):Promise<HeartRateConnectResult> {
         const has_permissions:boolean = await this.requestAndroidPermissions() // Stores The Information If The Permissions For Connection Are Allowed
-        if(!has_permissions) return fail("permission")
+        if(!has_permissions) return fail("permission") // Returns The Fail
 
         const manager:BleManager = getBleManager() // Gets The Manager
-        const state:State = await waitForBluetoothState(manager) // Scanning Before Bluetooth Is Ready Fails
+        const state:State = await waitForBluetoothState(manager)
 
-        if(this.is_cancelled) return fail("cancelled")
-        if(state === State.PoweredOff) return fail("bluetooth_off")
-        if(state === State.Unauthorized) return fail("permission")
-        if(state !== State.PoweredOn) return fail("unavailable")
+        if(this.is_cancelled) return fail("cancelled") // Returns The Fail
+        if(state === State.PoweredOff) return fail("bluetooth_off") // Returns The Fail
+        if(state === State.Unauthorized) return fail("permission") // Returns The Fail
+        if(state !== State.PoweredOn) return fail("unavailable") // Returns The Fail
 
         try {
-            const device:Device|null = device_id ? await manager.connectToDevice(device_id) : await this.scan(manager) // Uses The Known Device Or Finds One
-            if(this.is_cancelled) return fail("cancelled")
-            if(!device) return fail("not_found")
+            const device:Device|null = device_id ? await manager.connectToDevice(device_id) : await this.scan(manager) // Gets The Device (Uses The Known Device Or Finds One)
+            if(this.is_cancelled) return fail("cancelled") // Returns The Fail
+            if(!device) return fail("not_found") // Returns The Fail
 
             const connected_device:Device = device_id ? device : await device.connect() // Gets The Connected Device
-            this.active_device = await connected_device.discoverAllServicesAndCharacteristics()
+            this.active_device = await connected_device.discoverAllServicesAndCharacteristics() // Sets The Active Device
 
             if(this.is_cancelled) {
-                this.disconnect()
-                return fail("cancelled")
+                this.disconnect() // Disconnects
+                return fail("cancelled") // Returns The Fail
             }
 
             // Reports A Lost Connection (Out Of Range, Strap Taken Off, Battery)
@@ -243,7 +245,7 @@ export class BleHeartRateProvider implements HeartRateProvider {
 
         catch {
             console.error(i18n.t("Pri pripojovaní k BLE zariadeniu došlo k chybe."))
-            return fail("failed")
+            return fail("failed") // Returns The Fail
         }
     }
 
@@ -259,11 +261,11 @@ export class BleHeartRateProvider implements HeartRateProvider {
 
     // Function For Disconnect From The Device
     disconnect():void {
-        this.is_cancelled = true
+        this.is_cancelled = true // Sets The Information That The Connection Was Cancelled
         const device_id:string|undefined = this.active_device?.id // Gets The Device ID
         this.cleanUp()
 
-        if(device_id) getBleManager().cancelDeviceConnection(device_id).catch(() => {}) // Already Disconnected
+        if(device_id) getBleManager().cancelDeviceConnection(device_id).catch(() => {})
     }
 
     // Function For Report A Lost Connection
@@ -302,16 +304,16 @@ export class BleHeartRateProvider implements HeartRateProvider {
     }
 }
 
-// Apple Devices (Reads The Latest Sample Apple Health Has; An Apple Watch Syncs Them With A Delay)
+// Health Kit Heart Rate Provider (Apple Devices)
 export class HealthKitHeartRateProvider implements HeartRateProvider {
     private timer_id:ReturnType<typeof setInterval>|null = null // Stores The Timer ID
 
-    // Function For Connect To Apple Health
+    // Function For Connect To The Apple Health
     async connect():Promise<HeartRateConnectResult> {
-        if(Platform.OS !== "ios") return fail("unavailable")
+        if(Platform.OS !== "ios") return fail("unavailable") // Returns The Fail
 
         const is_available:boolean = await new Promise((resolve) => AppleHealthKit.isAvailable((error, available:boolean) => resolve(!error && available))) // Checks If It Is Available
-        if(!is_available) return fail("unavailable")
+        if(!is_available) return fail("unavailable") // Returns The Fail
 
         // Gets The Permissions
         const permissions:HealthKitPermissions = {
@@ -321,12 +323,11 @@ export class HealthKitHeartRateProvider implements HeartRateProvider {
             }
         }
 
-        // Apple Doesn't Tell Apps Whether Reading Was Denied, So A Denied Permission Shows Up As No Data
         return new Promise((resolve) => {
             AppleHealthKit.initHealthKit(permissions, (error:string) => {
                 if(error) {
                     console.error(i18n.t("Pri pripojovaní k Apple Health došlo k chybe."))
-                    resolve(fail("failed"))
+                    resolve(fail("failed")) // Returns The Fail
                     return
                 }
 
@@ -335,10 +336,10 @@ export class HealthKitHeartRateProvider implements HeartRateProvider {
         })
     }
 
-    // Function For Disconnect From Apple Health
+    // Function For Disconnect From The Apple Health
     disconnect():void {
         if(this.timer_id) clearInterval(this.timer_id) // Clears The Interval
-        this.timer_id = null
+        this.timer_id = null // Sets The Timer ID
     }
 
     // Function For Read The Latest Heart Rate Sample
@@ -349,36 +350,36 @@ export class HealthKitHeartRateProvider implements HeartRateProvider {
             startDate: new Date(now.getTime() - MAX_SAMPLE_AGE_MS).toISOString(),
             endDate: now.toISOString(),
             ascending: false,
-            limit: 1,
+            limit: 1
         }, (error:string, results:HealthValue[]) => {
-            if(!this.timer_id) return // Disconnected Meanwhile
+            if(!this.timer_id) return
             if(error) return
 
-            const bpm:number|undefined = results[0]?.value // Gets The Bpm
+            const bpm:number|undefined = results[0]?.value // Gets The BPM
             callback(bpm ? Math.round(bpm) : null)
         })
     }
 
     // Function For Update The Heart Rate
     onHeartRateUpdate(callback:(bpm:number|null) => void):void {
-        this.disconnect()
-        this.timer_id = setInterval(() => this.readLatest(callback), HEALTH_POLL_MS)
+        this.disconnect() // Disconnects
+        this.timer_id = setInterval(() => this.readLatest(callback), HEALTH_POLL_MS) // Updates The Heart Rate Every 5 Seconds
         this.readLatest(callback)
     }
 }
 
-// Android Devices (Samsung Galaxy Watch, Pixel Watch...; Their Apps Sync To Health Connect Every Few Minutes)
+// Health Connect Heart Rate Provider (Android Devices)
 export class HealthConnectHeartRateProvider implements HeartRateProvider {
     private timer_id:ReturnType<typeof setInterval>|null = null // Stores The Timer ID
 
     // Function For Connect To Health Connect
     async connect():Promise<HeartRateConnectResult> {
         try {
-            const sdk_status:number = await getSdkStatus() // Health Connect Is A Separate App On Android 13 And Older
-            if(sdk_status !== SdkAvailabilityStatus.SDK_AVAILABLE) return fail("unavailable")
+            const sdk_status:number = await getSdkStatus() // Gets The SDK Status (Health Connect Is A Separate App On Android 13 And Older)
+            if(sdk_status !== SdkAvailabilityStatus.SDK_AVAILABLE) return fail("unavailable") // Returns The Fail
 
             const is_initialized:boolean = await initialize() // Stores The Information If The Device Is Initialized
-            if(!is_initialized) return fail("unavailable")
+            if(!is_initialized) return fail("unavailable") // Returns The Fail
 
             // Requests The Permissions
             const permissions = await requestPermission([
@@ -390,14 +391,14 @@ export class HealthConnectHeartRateProvider implements HeartRateProvider {
 
         catch {
             console.error(i18n.t("Pri pripojovaní k Health Connect došlo k chybe."))
-            return fail("failed")
+            return fail("failed") // Returns The Fail
         }
     }
 
-    // Function For Disconnect From Health Connect
+    // Function For Disconnect From The Health Connect
     disconnect():void {
         if(this.timer_id) clearInterval(this.timer_id) // Clears The Interval
-        this.timer_id = null
+        this.timer_id = null // Sets The Timer ID
     }
 
     // Function For Read The Latest Heart Rate Sample
@@ -406,7 +407,7 @@ export class HealthConnectHeartRateProvider implements HeartRateProvider {
             const now:Date = new Date() // Gets The Current Time
 
             // Gets The Result
-            const result = await readRecords("HeartRate", {
+            const result:ReadRecordsResult<"HeartRate"> = await readRecords("HeartRate", {
                 timeRangeFilter: {
                     operator: "between",
                     startTime: new Date(now.getTime() - MAX_SAMPLE_AGE_MS).toISOString(),
@@ -414,11 +415,15 @@ export class HealthConnectHeartRateProvider implements HeartRateProvider {
                 }
             })
 
-            if(!this.timer_id) return // Disconnected Meanwhile
+            if(!this.timer_id) return
 
-            // Each Record Holds Several Samples, So The Newest One Is Searched Across All Of Them
             const samples:{ time:string, beatsPerMinute:number }[] = result.records.flatMap((record) => record.samples) // Gets The Samples
-            const latest_sample = samples.reduce<{ time:string, beatsPerMinute:number }|null>((latest, sample) => !latest || Date.parse(sample.time) > Date.parse(latest.time) ? sample : latest, null) // Gets The Latest Sample
+
+            // Gets The Latest Sample
+            const latest_sample:{
+                time:string,
+                beatsPerMinute:number
+            }|null = samples.reduce<{ time:string, beatsPerMinute:number }|null>((latest, sample) => !latest || Date.parse(sample.time) > Date.parse(latest.time) ? sample : latest, null)
 
             callback(latest_sample ? Math.round(latest_sample.beatsPerMinute) : null)
         }
@@ -430,8 +435,8 @@ export class HealthConnectHeartRateProvider implements HeartRateProvider {
 
     // Function For Update The Heart Rate
     onHeartRateUpdate(callback:(bpm:number|null) => void):void {
-        this.disconnect()
-        this.timer_id = setInterval(() => this.readLatest(callback), HEALTH_POLL_MS)
+        this.disconnect() // Disconnects
+        this.timer_id = setInterval(() => this.readLatest(callback), HEALTH_POLL_MS) // Updates The Heart Rate Every 5 Seconds
         this.readLatest(callback)
     }
 }

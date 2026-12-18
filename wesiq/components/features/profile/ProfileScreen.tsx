@@ -1,93 +1,98 @@
-// Profile Screen (Own Profile In The Profile Tab, Anyone's Profile Pushed On The Root Stack)
-
 import { useCallback, useState } from "react"
 import { Pressable, StyleSheet, View } from "react-native"
 import { router } from "expo-router"
 import * as WebBrowser from "expo-web-browser"
 import { useTranslation } from "react-i18next"
-import { Avatar, Button, Card, Chip, EmptyState, ErrorState, Header, IconButton, Screen, SegmentedControl, Skeleton, Text } from "@/components/ui"
+import { Button, Card, Chip, EmptyState, ErrorState, Header, IconButton, Screen, SegmentedControl, Skeleton, Text } from "@/components/ui"
 import { colors, radii, spacing } from "@/theme"
 import { haptics } from "@/lib/haptics"
 import { showAlert } from "@/lib/alert"
 import { getActiveSubscriptionPlan } from "@/lib/subscription"
 import { useApiQuery } from "@/hooks/useApiQuery"
-import { getProfile } from "@/lib/api/endpoints/profile"
+import { getProfile, ProfileResponse } from "@/lib/api/endpoints/profile"
 import { getFollowState, getToggledFollowFlags, toggleFollow } from "@/lib/api/endpoints/users"
 import { useLoggedInUser } from "@/contexts/LoggedInUserContext"
 import { useAuthSheet } from "@/components/features/auth/AuthSheetProvider"
 import EditAccountSheet from "@/components/features/account/EditAccountSheet"
-import ConnectionsSheet, { ConnectionsTab } from "./ConnectionsSheet"
+import ConnectionsSheet from "./ConnectionsSheet"
 import UserMenuSheet from "./UserMenuSheet"
 import PostGrid from "./PostGrid"
 import BadgesContainer from "@/components/pages/profile/BadgesContainer"
 import { formatUsername } from "@/lib/format"
 import { getLinkDomain, getLinkIcon } from "@/lib/links"
-
-import type { BioLink, Profile } from "@/types/models"
 import EnlargingAvatar from "@/components/ui/EnlargingAvatar"
 import MutualFollowers from "./MutualFollowers"
+
+import type { AuthSheetContextValue } from "@/components/features/auth/AuthSheetProvider"
+import type { ConnectionsTab } from "./ConnectionsSheet"
+import type { BioLink, Profile, ProfilePostPreview } from "@/types/models"
+import type { ApiEnvelope, ApiResult } from "@/types/api"
+import type { JSX } from "react"
+import type { FollowState } from "@/lib/api/endpoints/users"
 
 type GridTab = "posts"|"saved"
 
 interface ProfileScreenProps {
     username:string|undefined,
-    is_tab?:boolean // The Own Profile In The Tab Bar (No Back Button)
+    is_tab?:boolean
 }
 
 export default function ProfileScreen({ username, is_tab = false }:ProfileScreenProps) {
     const { t } = useTranslation() // Initializes The Translations
-    
     const { logged_in_user, setLoggedInUser } = useLoggedInUser() // Gets The Logged In User
-    const auth_sheet = useAuthSheet() // Opens The Login Sheet
+    const auth_sheet:AuthSheetContextValue = useAuthSheet() // Opens The Login Sheet
 
     const [connections_tab, setConnectionsTab] = useState<ConnectionsTab|null>(null) // Stores The Connections Tab
-    const [is_edit_open, setIsEditOpen] = useState<boolean>(false) // Stores If It Is Edit Open
-    const [is_menu_open, setIsMenuOpen] = useState<boolean>(false) // Stores If It Is Menu Open
+    const [is_edit_open, setIsEditOpen] = useState<boolean>(false) // Stores The Information If The Edit Is Open
+    const [is_menu_open, setIsMenuOpen] = useState<boolean>(false) // Stores The Information If The Menu Is Open
     const [grid_tab, setGridTab] = useState<GridTab>("posts") // Stores The Grid Tab
-    const [is_follow_busy, setIsFollowBusy] = useState<boolean>(false) // Stores If It Is Follow Busy
+    const [is_follow_busy, setIsFollowBusy] = useState<boolean>(false) // Stores The Information If The Follow Is Busy
 
     const { state, refetch, reload, is_refreshing, setData } = useApiQuery(`profile:${username ?? ""}`, (signal:AbortSignal) => getProfile(username ?? "", signal), { is_enabled: Boolean(username) }) // Gets The State, Refetch, Reload, Is Refreshing And Set Data
 
     const profile:Profile|null = state.data?.is_found && state.data.user ? state.data.user : null // Gets The Profile
-    const is_own:boolean = profile !== null && logged_in_user?.id === profile.id // Checks If It Is Own
-    const can_see_content:boolean = profile !== null && (is_own || !profile.private_account || profile.has_follow) // Checks If It Can See Content
-    const requests_count:number = is_own ? (logged_in_user?.follow_requests?.length ?? 0) : 0 // Gets The Requests Count
+    const is_own:boolean = profile !== null && logged_in_user?.id === profile.id // Checks If The Profile Is Own
+    const can_see_content:boolean = profile !== null && (is_own || !profile.private_account || profile.has_follow) // Checks If The Content Can Be Viewed
+    const follow_requests_count:number = is_own ? (logged_in_user?.follow_requests?.length ?? 0) : 0 // Gets The Follow Requests Count
 
-    // Function For Update The Profile
-    const updateProfile = useCallback((next:Profile) => setData((previous) => previous ? { ...previous, user: next } : previous), [setData])
+    const updateProfile = useCallback((next:Profile) => setData((previous:ProfileResponse|null) => previous ? { ...previous, user: next } : previous), [setData]) // Function For Update The Profile
 
-    // Function For Follow / Unfollow / Request
+    // Function For Follow
     const follow = async ():Promise<void> => {
         if(!profile) return
+
         if(!logged_in_user) {
-            auth_sheet.open("login_form")
+            auth_sheet.open("login_form") // Opens The Login Form
             return
         }
 
-        setIsFollowBusy(true) // Sets The Follow Busy State
-        const response = await toggleFollow(profile.id) // Sends The Request
-        setIsFollowBusy(false) // Sets The Follow Busy State
+        setIsFollowBusy(true) // Sets The Information That The Follow Is Busy
+        const toggle_follow_response:ApiResult<ApiEnvelope> = await toggleFollow(profile.id) // Sends The Request To The Toggle Follow API
+        setIsFollowBusy(false) // Sets The Information That The Follow Isn't Busy
 
-        if(!response.ok) {
-            showAlert(t("Chyba"), response.error.message)
+        if(!toggle_follow_response.ok) {
+            showAlert(t("Chyba"), toggle_follow_response.error.message) // Shows The Alert
             return
         }
 
         haptics.success()
-        reload() // Reloads Followers And Visibility Of Private Content (Silently, Without Jumping To The Top)
-        updateProfile({ ...profile, ...getToggledFollowFlags(profile) })
+        reload() // Reloads
+
+        // Updates The Profile
+        updateProfile({ 
+            ...profile, 
+            ...getToggledFollowFlags(profile) 
+        })
     }
 
-    // Function For Open A Bio Link In The In-App Browser
+    // Function For Open The Link
     const openLink = (link:BioLink):void => {
         const url:string = /^https?:\/\//i.test(link.url) ? link.url : `https://${link.url}` // Gets The URL
-        WebBrowser.openBrowserAsync(url).catch(() => showAlert(t("Chyba"), t("Odkaz sa nepodarilo otvoriť.")))
+        WebBrowser.openBrowserAsync(url).catch(() => showAlert(t("Chyba"), t("Odkaz sa nepodarilo otvoriť."))) // Opens The Link Or Shows The Alert
     }
 
-    // ---------- Header ----------
-
     // Gets The Header
-    const header = (
+    const header:JSX.Element = (
         <Header
             title = {profile ? profile.username : username}
             has_back_button = {!is_tab}
@@ -102,9 +107,10 @@ export default function ProfileScreen({ username, is_tab = false }:ProfileScreen
                                 onPress = {() => setConnectionsTab("requests")}
                                 variant = "soft"
                                 size = {38}
-                                badge_count = {requests_count}
+                                badge_count = {follow_requests_count}
                             />
                         }
+
                         <IconButton
                             icon = "gear"
                             accessibility_label = {t("Upraviť profil")}
@@ -125,8 +131,6 @@ export default function ProfileScreen({ username, is_tab = false }:ProfileScreen
             ) : undefined}
         />
     )
-
-    // ---------- States ----------
 
     if(state.status === "loading") {
         return (
@@ -153,20 +157,20 @@ export default function ProfileScreen({ username, is_tab = false }:ProfileScreen
         )
     }
 
-    const follow_state = getFollowState(profile) // Gets The Follow State
-    const display_name:string = [profile.first_name, profile.last_name].filter(Boolean).join(" ") // Gets The Name
-    const grid_posts = grid_tab === "saved" && is_own ? (profile.saved_posts ?? []) : profile.posts // Gets The Grid Posts
+    const follow_state:FollowState = getFollowState(profile) // Gets The Follow State
+    const display_name:string = [profile.first_name, profile.last_name].filter(Boolean).join(" ") // Gets The Display Name
+    const grid_posts:ProfilePostPreview[] = grid_tab === "saved" && is_own ? (profile.saved_posts ?? []) : profile.posts // Gets The Grid Posts
 
     return (
         <>
             <Screen header = {header} refresh = {{ is_refreshing, onRefresh: refetch }}>
-                {/* ---------- Hero ---------- */}
                 <Card padding = "lg" style = {styles.hero}>
                     <View style = {styles.hero_row}>
                         <EnlargingAvatar user = {profile} size = {84} />
 
                         <View style = {styles.hero_text}>
                             {display_name ? <Text variant = "heading" numberOfLines = {2}>{display_name}</Text> : null}
+
                             <Text variant = "callout" color = "text_secondary">{formatUsername(profile.username)}</Text>
 
                             <View style = {styles.chips}>
@@ -175,6 +179,7 @@ export default function ProfileScreen({ username, is_tab = false }:ProfileScreen
                                     icon = "star"
                                     is_selected
                                 />
+
                                 {profile.activity_streak > 0 &&
                                     <Chip
                                         label = {String(profile.activity_streak)}
@@ -183,6 +188,7 @@ export default function ProfileScreen({ username, is_tab = false }:ProfileScreen
                                         is_selected
                                     />
                                 }
+
                                 {profile.private_account &&
                                     <Chip label = {t("Súkromný")} icon = "lock" />
                                 }
@@ -208,24 +214,25 @@ export default function ProfileScreen({ username, is_tab = false }:ProfileScreen
                     <MutualFollowers mutual_followers = {profile.mutual_followers} mutual_followers_count = {profile.mutual_followers_count} />
                 </Card>
 
-                {/* ---------- Stats ---------- */}
                 <Card padding = "sm" style = {styles.stats}>
                     <Stat
                         value = {profile.followers.length}
                         label = {t("Sledovatelia")}
                         onPress = {can_see_content ? () => setConnectionsTab("followers") : undefined}
                     />
+
                     <View style = {styles.stat_divider} />
+
                     <Stat
                         value = {profile.following.length}
                         label = {is_own ? t("Sleduješ") : t("Sleduje")}
                         onPress = {can_see_content ? () => setConnectionsTab("following") : undefined}
                     />
+
                     <View style = {styles.stat_divider} />
                     <Stat value = {profile.posts.length} label = {t("Príspevky")} />
                 </Card>
 
-                {/* ---------- Actions ---------- */}
                 {is_own ? (
                     <View style = {styles.actions}>
                         <Button
@@ -235,6 +242,7 @@ export default function ProfileScreen({ username, is_tab = false }:ProfileScreen
                             onPress = {() => setIsEditOpen(true)}
                             style = {styles.flex}
                         />
+
                         {getActiveSubscriptionPlan(logged_in_user) === "free" &&
                             <Button
                                 label = {t("Premium")}
@@ -268,10 +276,8 @@ export default function ProfileScreen({ username, is_tab = false }:ProfileScreen
                     </View>
                 )}
 
-                {/* ---------- Badges ---------- */}
                 <BadgesContainer is_found profile = {profile} />
 
-                {/* ---------- Posts ---------- */}
                 {!can_see_content ? (
                     <EmptyState
                         icon = "lock"
@@ -286,9 +292,10 @@ export default function ProfileScreen({ username, is_tab = false }:ProfileScreen
                                 value = {grid_tab}
                                 onChange = {setGridTab}
                                 accessibility_label = {t("Príspevky")}
+
                                 options = {[
                                     { value: "posts", label: t("Príspevky"), icon: "table-cells" },
-                                    { value: "saved", label: t("Uložené"), icon: "bookmark" },
+                                    { value: "saved", label: t("Uložené"), icon: "bookmark" }
                                 ]}
                             />
                         )}
@@ -332,6 +339,7 @@ export default function ProfileScreen({ username, is_tab = false }:ProfileScreen
                     onSaved = {refetch}
                 />
             }
+
             {!is_own &&
                 <UserMenuSheet
                     profile = {profile}
@@ -343,7 +351,7 @@ export default function ProfileScreen({ username, is_tab = false }:ProfileScreen
     )
 }
 
-// Function For Render One Statistic
+// Function For Render The Statistic
 function Stat({ value, label, onPress }:{ value:number, label:string, onPress?:() => void }) {
     return (
         <Pressable
@@ -354,6 +362,7 @@ function Stat({ value, label, onPress }:{ value:number, label:string, onPress?:(
             style = {({ pressed }) => [styles.stat, pressed ? styles.stat_pressed : null]}
         >
             <Text variant = "heading" is_tabular>{value}</Text>
+
             <Text
                 variant = "caption"
                 color = "text_secondary"
@@ -424,4 +433,3 @@ const styles = StyleSheet.create({
         gap: spacing.md,
     },
 })
-

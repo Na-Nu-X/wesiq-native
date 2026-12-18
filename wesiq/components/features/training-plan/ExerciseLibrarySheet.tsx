@@ -1,7 +1,5 @@
-// Exercise Library: Search, Filter By Category And Add Exercises With One Tap (The Sheet Stays Open)
-
 import { useMemo, useState } from "react"
-import { FlatList, ListRenderItemInfo, Pressable, ScrollView, StyleSheet, View } from "react-native"
+import { FlatList, Pressable, ScrollView, StyleSheet, View } from "react-native"
 import { Image } from "expo-image"
 import { useTranslation } from "react-i18next"
 import { Button, Chip, Divider, EmptyState, ErrorState, Icon, Sheet, Skeleton, Text, TextField } from "@/components/ui"
@@ -10,45 +8,60 @@ import { haptics } from "@/lib/haptics"
 import { getExerciseImageUrl } from "@/lib/media"
 import { useApiQuery } from "@/hooks/useApiQuery"
 import { getExerciseLibrary } from "@/lib/api/endpoints/trainingPlans"
-import { useUnitLabels } from "./ExerciseCard"
+import { formatUnitLabels } from "./ExerciseCard"
 
-import type { Exercise } from "@/types/models"
+import type { ListRenderItemInfo } from "react-native"
+import type { Exercise, ExerciseUnit } from "@/types/models"
+import type { JSX } from "react"
 
 interface ExerciseLibrarySheetProps {
     visible:boolean,
     onClose:() => void,
     onAddExercise:(exercise:Exercise) => void,
     onAddCustom:() => void,
-    onAddWarmUp:(() => void)|null, // Null When The Plan Already Has A Warm Up
-    added_counts:ReadonlyMap<number, number>, // Library ID → How Many Times It's In The Plan
-    can_add:boolean // False When The Plan Is Full
+    onAddWarmUp:(() => void)|null,
+    added_counts:ReadonlyMap<number, number>,
+    can_add:boolean
 }
 
-export default function ExerciseLibrarySheet({ visible, onClose, onAddExercise, onAddCustom, onAddWarmUp, added_counts, can_add }:ExerciseLibrarySheetProps) {
+export default function ExerciseLibrarySheet({ 
+    visible, 
+    onClose, 
+    onAddExercise, 
+    onAddCustom, 
+    onAddWarmUp, 
+    added_counts, 
+    can_add 
+}:ExerciseLibrarySheetProps) {
     const { t } = useTranslation() // Initializes The Translations
-    const unit_labels = useUnitLabels() // Gets The Unit Labels
+
+    // Gets The Unit Labels
+    const unit_labels:{
+        short:(unit:ExerciseUnit) => string,
+        name:(unit:ExerciseUnit) => string,
+        format:(value:number, unit:ExerciseUnit) => string
+    } = formatUnitLabels() 
+
     const [query, setQuery] = useState<string>("") // Stores The Search Query
     const [category, setCategory] = useState<string|null>(null) // Stores The Category Filter
     const [added_in_session, setAddedInSession] = useState<number>(0) // Stores The Added In Session (Counts Exercises Added Since Opening)
-
-    // Resets The Session Counter Every Time The Sheet Opens (Adjusted During Render)
-    const [was_visible, setWasVisible] = useState<boolean>(visible) // Stores If It Was Visible
+    const [was_visible, setWasVisible] = useState<boolean>(visible) // Stores The Information If It Was Visible
 
     if(visible !== was_visible) {
-        setWasVisible(visible) // Sets The Was Visible
-        if(visible) setAddedInSession(0)
+        setWasVisible(visible) // Sets The Information That It Was Visible
+        if(visible) setAddedInSession(0) // Sets The Added In Session
     }
 
     const { state, refetch } = useApiQuery("exercise_library", (signal:AbortSignal) => getExerciseLibrary(signal), { is_enabled: visible }) // Gets The State And Refetch
     const exercises:Exercise[] = useMemo(() => state.data?.exercises ?? [], [state.data]) // Gets The Exercises
 
-    const categories:string[] = useMemo(() => [...new Set(exercises.flatMap((exercise:Exercise) => exercise.categories))].sort(), [exercises]) // Gets All Categories
-    const normalized_query:string = query.trim().toLowerCase() // Gets The Query
+    const categories:string[] = useMemo(() => [...new Set(exercises.flatMap((one_exercise:Exercise) => one_exercise.categories))].sort(), [exercises]) // Gets The Categories
+    const normalized_query:string = query.trim().toLowerCase() // Gets The Normalized Query
 
-    // Gets The Filtered
-    const filtered:Exercise[] = exercises.filter((exercise:Exercise) =>
-        (!category || exercise.categories.includes(category)) &&
-        (!normalized_query || exercise.exercise.toLowerCase().includes(normalized_query))
+    // Gets The Filtered Exercises
+    const filtered:Exercise[] = exercises.filter((one_exercise:Exercise) =>
+        (!category || one_exercise.categories.includes(category)) &&
+        (!normalized_query || one_exercise.exercise.toLowerCase().includes(normalized_query))
     )
 
     // Function For Add And Count
@@ -60,10 +73,10 @@ export default function ExerciseLibrarySheet({ visible, onClose, onAddExercise, 
         setAddedInSession((previous:number) => previous + 1) // Sets The Added In Session
     }
 
-    // Function For Render One Exercise
+    // Function For Render The Exercise
     const renderExercise = ({ item }:ListRenderItemInfo<Exercise>) => {
         const added:number = added_counts.get(item.id) ?? 0 // Gets How Many Times It's Added
-        const image_url:string|null = getExerciseImageUrl(item.image_filename) // Gets The Image
+        const image_url:string|null = getExerciseImageUrl(item.image_filename) // Gets The Image URL
 
         return (
             <Pressable
@@ -75,25 +88,30 @@ export default function ExerciseLibrarySheet({ visible, onClose, onAddExercise, 
                 style = {({ pressed }) => [styles.row, pressed ? styles.row_pressed : null]}
             >
                 <View style = {styles.thumbnail}>
-                    {image_url ? <Image
-                        source = {{ uri: image_url }}
-                        style = {StyleSheet.absoluteFill}
-                        contentFit = "cover"
-                    /> : <Icon
-                        name = "dumbbell"
-                        size = {14}
-                        color = "primary"
-                    />}
+                    {image_url ? (
+                        <Image
+                            source = {{ uri: image_url }}
+                            style = {StyleSheet.absoluteFill}
+                            contentFit = "cover"
+                        />
+                    ) : (
+                        <Icon
+                            name = "dumbbell"
+                            size = {14}
+                            color = "primary"
+                        />
+                    )}
                 </View>
 
                 <View style = {styles.flex}>
                     <Text variant = "body_strong" numberOfLines = {1}>{item.exercise}</Text>
+
                     <Text
                         variant = "caption"
                         color = "text_muted"
                         numberOfLines = {1}
                     >
-                        {[unit_labels.name(item.unit), ...item.categories].join(" · ")}
+                        {[unit_labels.name(item.unit), ...item.categories.map((one_category:string) => t(one_category))].join(" · ")}
                     </Text>
                 </View>
 
@@ -104,6 +122,7 @@ export default function ExerciseLibrarySheet({ visible, onClose, onAddExercise, 
                             size = {10}
                             color = "success"
                         />
+
                         <Text
                             variant = "caption"
                             color = "success"
@@ -123,15 +142,20 @@ export default function ExerciseLibrarySheet({ visible, onClose, onAddExercise, 
         )
     }
 
-    // Function For Render The List Content When It Has No Rows
-    const renderEmpty = () => {
-        if(state.status === "loading") return <View style = {styles.skeletons}>{[0, 1, 2, 3].map((index:number) => (
-            <Skeleton
-                key = {index}
-                height = {44}
-                radius = {radii.md}
-            />
-        ))}</View>
+    // Function For Render Empty
+    const renderEmpty = ():JSX.Element => {
+        if(state.status === "loading") return (
+            <View style = {styles.skeletons}>
+                {[0, 1, 2, 3].map((index:number) => (
+                    <Skeleton
+                        key = {index}
+                        height = {44}
+                        radius = {radii.md}
+                    />
+                ))}
+            </View>
+        )
+
         if(state.status === "error") {
             return (
                 <ErrorState
@@ -141,6 +165,7 @@ export default function ExerciseLibrarySheet({ visible, onClose, onAddExercise, 
                 />
             )
         }
+
         return (
             <EmptyState
                 icon = "magnifying-glass"
@@ -160,11 +185,14 @@ export default function ExerciseLibrarySheet({ visible, onClose, onAddExercise, 
             subtitle = {can_add ? undefined : t("Plán má maximálny počet cvikov.")}
             size = "large"
             is_scrollable = {false}
-            footer = {<Button
-                label = {added_in_session > 0 ? t("Hotovo ({{count}} pridané)", { count: added_in_session }) : t("Hotovo")}
-                onPress = {onClose}
-                is_full_width
-            />}
+
+            footer = {
+                <Button
+                    label = {added_in_session > 0 ? t("Hotovo ({{count}} pridané)", { count: added_in_session }) : t("Hotovo")}
+                    onPress = {onClose}
+                    is_full_width
+                />
+            }
         >
             <View style = {styles.top}>
                 <View style = {styles.quick_row}>
@@ -179,6 +207,7 @@ export default function ExerciseLibrarySheet({ visible, onClose, onAddExercise, 
                             size = {14}
                             color = "primary"
                         />
+
                         <Text variant = "label">{t("Vlastný cvik")}</Text>
                     </Pressable>
 
@@ -193,6 +222,7 @@ export default function ExerciseLibrarySheet({ visible, onClose, onAddExercise, 
                                 size = {14}
                                 color = "warning"
                             />
+
                             <Text variant = "label">{t("Rozcvička")}</Text>
                         </Pressable>
                     )}
@@ -220,6 +250,7 @@ export default function ExerciseLibrarySheet({ visible, onClose, onAddExercise, 
                             is_selected = {category === null}
                             onPress = {() => setCategory(null)}
                         />
+
                         {categories.map((one_category:string) => (
                             <Chip
                                 key = {one_category}

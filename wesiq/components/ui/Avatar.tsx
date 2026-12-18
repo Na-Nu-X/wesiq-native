@@ -17,7 +17,7 @@ export interface AvatarUser {
 export interface AvatarProps {
     user:AvatarUser,
     size?:number,
-    is_ring_hidden?:boolean // Hides The Premium Ring (E.g. In Dense Lists)
+    is_ring_hidden?:boolean // Hides The Premium Ring (For Example In Dense Lists)
 }
 
 export default function Avatar({ 

@@ -1,5 +1,3 @@
-// One Post Thumbnail In The Profile Grid (Tap Opens The Post, Long Press Shows An Enlarged Preview Of The Cover)
-
 import { useState } from "react"
 import { Animated, Modal, Pressable, StyleSheet, useWindowDimensions, View } from "react-native"
 import { Image } from "expo-image"
@@ -10,11 +8,11 @@ import { colors, radii, spacing } from "@/theme"
 import { haptics } from "@/lib/haptics"
 import { getMediaUrl } from "@/lib/media"
 
-import type { ProfilePostPreview } from "@/types/models"
+import type { PostMediaPreview, ProfilePostPreview } from "@/types/models"
 
 export interface EnlargingPostProps {
     post:ProfilePostPreview,
-    size:number, // The Tile Size From The Grid
+    size:number,
     author_username:string,
     max_enlarged_size?:number,
     delay_long_press?:number
@@ -28,26 +26,27 @@ export default function EnlargingPost({
     delay_long_press = 250
 }:EnlargingPostProps) {
     const { t } = useTranslation() // Initializes The Translations
+
     const { width: window_width, height: window_height } = useWindowDimensions() // Gets The Window Size
 
     const [is_visible, setIsVisible] = useState<boolean>(false) // Stores The Information If The Preview Modal Is Open
-    const [progress] = useState<Animated.Value>(() => new Animated.Value(0)) // Stores The Open / Close Animation Progress
+    const [progress] = useState<Animated.Value>(() => new Animated.Value(0)) // Stores The Animation Progress
 
-    const cover = post.media[0] // Gets The First Media
-    const uri:string|null = getMediaUrl(cover?.is_video ? (cover.thumbnail ?? cover.file) : cover?.file) // Gets The Thumbnail
-    const has_marker:boolean = cover?.is_video === true || post.media.length > 1 // Stores The Information If The Video / Carousel Marker Is Shown
-    const enlarged_size:number = Math.min(window_width - spacing.lg * 2, window_height * 0.7, max_enlarged_size) // Gets The Preview Size
+    const cover:PostMediaPreview = post.media[0] // Gets The Cover (First Media)
+    const uri:string|null = getMediaUrl(cover?.is_video ? (cover.thumbnail ?? cover.file) : cover?.file) // Gets The Media URL
+    const has_marker:boolean = cover?.is_video === true || post.media.length > 1 // Stores The Information If The Video Marker Is Shown
+    const enlarged_size:number = Math.min(window_width - spacing.lg * 2, window_height * 0.7, max_enlarged_size) // Gets The Enlarged Size
 
     // Function For Open The Post
     const openPost = ():void => {
-        router.push({ pathname: "/post/[post_id]", params: { post_id: post.id } })
+        router.push({ pathname: "/post/[post_id]", params: { post_id: post.id } }) // Redirects To The Post Page
     }
 
     // Function For Open The Preview
     const openPreview = ():void => {
         haptics.light()
-        progress.setValue(0)
-        setIsVisible(true) // Opens The Preview
+        progress.setValue(0) // Resets The Progress
+        setIsVisible(true) // Sets The Information That The Preview Modal Is Open
 
         // Runs The Animation
         Animated.spring(progress, {
@@ -60,19 +59,20 @@ export default function EnlargingPost({
 
     // Function For Close The Preview
     const closePreview = ():void => {
+        // Runs The Animation
         Animated.timing(progress, {
             toValue: 0,
             duration: 140,
             useNativeDriver: true
         }).start(({ finished }) => {
-            if(finished) setIsVisible(false) // Closes The Preview
+            if(finished) setIsVisible(false) // Sets The Information That The Preview Modal Isn't Open
         })
     }
 
     // Function For Open The Post From The Preview
     const openPostFromPreview = ():void => {
-        setIsVisible(false) // Closes The Preview Right Away So It Doesn't Stay Above The Pushed Screen
-        openPost()
+        setIsVisible(false) // Sets The Information That The Preview Modal Isn't Open
+        openPost() // Opens The Post
     }
 
     // Gets The Scale
@@ -91,17 +91,21 @@ export default function EnlargingPost({
                 accessibilityLabel = {t("Príspevok užívateľa {{username}}", { username: author_username })}
                 style = {({ pressed }) => [styles.tile, { width: size, height: size }, pressed ? styles.pressed : null]}
             >
-                {uri ? <Image
-                    source = {{ uri }}
-                    style = {StyleSheet.absoluteFill}
-                    contentFit = "cover"
-                    transition = {150}
-                    recyclingKey = {post.id}
-                /> : <Icon
-                    name = "image"
-                    size = {18}
-                    color = "text_muted"
-                />}
+                {uri ? (
+                    <Image
+                        source = {{ uri }}
+                        style = {StyleSheet.absoluteFill}
+                        contentFit = "cover"
+                        transition = {150}
+                        recyclingKey = {post.id}
+                    />
+                ) : (
+                    <Icon
+                        name = "image"
+                        size = {18}
+                        color = "text_muted"
+                    />
+                )}
 
                 {has_marker && (
                     <View style = {styles.marker}>

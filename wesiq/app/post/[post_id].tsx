@@ -59,14 +59,16 @@ export default function PostScreen() {
                 }
 
                 {state.status === "error" && (
-                    state.error.status === 404
-                        ? <EmptyState
+                    state.error.status === 404 ? (
+                        <EmptyState
                             icon = "image"
                             title = {t("Príspevok sa nenašiel")}
                             message = {t("Mohol byť odstránený alebo je dostupný len pre sledovateľov.")}
                             action = {{ label: t("Späť na domov"), onPress: () => router.replace("/") }}
                         />
-                        : <ErrorState error = {state.error} onRetry = {refetch} />
+                    ) : (
+                        <ErrorState error = {state.error} onRetry = {refetch} />
+                    )
                 )}
 
                 {!!post && (

@@ -1,5 +1,3 @@
-// Long-Press Options Of A Message: Reactions, Copy, Edit (15 Min), Delete (1 Day)
-
 import { Pressable, StyleSheet, View } from "react-native"
 import * as Clipboard from "expo-clipboard"
 import { useTranslation } from "react-i18next"
@@ -8,13 +6,11 @@ import { colors, radii, spacing } from "@/theme"
 import { haptics } from "@/lib/haptics"
 import { MenuRow } from "@/components/features/posts/PostMenuSheet"
 
-import type { ChatMessage } from "@/types/models"
+import type { ChatMessage, MessageReaction } from "@/types/models"
 
-// Same Reactions As Before (The Server Keeps Up To 3 Per Message)
 export const REACTION_EMOJIS:readonly string[] = ["👍", "👎", "👏", "💪", "😀", "😂", "😍", "🙌", "🙏", "🤝", "🤣", "🤯"] // Defines The Reaction Emojis
 
-// Function For Check If A Message Can Be Edited (Own Text Message, Max. 15 Minutes Old; The Server Enforces The Same Rule)
-export const canEditMessage = (message:ChatMessage):boolean => message.is_sender && !message.is_older_than_15_minutes && !!message.content && message.message_type !== "poll" // A Poll's Text Is Its Question (The Server Refuses The Edit)
+export const canEditMessage = (message:ChatMessage):boolean => message.is_sender && !message.is_older_than_15_minutes && !!message.content && message.message_type !== "poll" // Function For Check If A Message Can Be Edited
 
 interface MessageActionsSheetProps {
     message:ChatMessage|null,
@@ -37,8 +33,8 @@ export default function MessageActionsSheet({
 }:MessageActionsSheetProps) {
     const { t } = useTranslation() // Initializes The Translations
 
-    const can_edit:boolean = message !== null && canEditMessage(message) // Checks If It Can Edit
-    const can_delete:boolean = message !== null && message.is_sender && !message.is_older_than_1_day // Checks If It Can Delete
+    const can_edit:boolean = message !== null && canEditMessage(message) // Checks If The Message Can Be Edited
+    const can_delete:boolean = message !== null && message.is_sender && !message.is_older_than_1_day // Checks If The Message Can Be Deleted
 
     return (
         <Sheet
@@ -54,16 +50,18 @@ export default function MessageActionsSheet({
                         accessibilityLabel = {t("Reakcie")}
                     >
                         {REACTION_EMOJIS.map((emoji:string) => {
-                            const is_mine:boolean = message.message_reactions.some((reaction) => reaction.emoji === emoji && reaction.user.username === current_username) // Checks If It Is Mine
+                            const is_mine:boolean = message.message_reactions.some((one_reaction:MessageReaction) => one_reaction.emoji === emoji && one_reaction.user.username === current_username) // Checks If The Reaction Is Mine
 
                             return (
                                 <Pressable
                                     key = {emoji}
+
                                     onPress = {() => {
                                         haptics.selection()
                                         onReact(message, emoji)
                                         onClose()
                                     }}
+
                                     accessibilityRole = "button"
                                     accessibilityState = {{ selected: is_mine }}
                                     accessibilityLabel = {emoji}
@@ -80,6 +78,7 @@ export default function MessageActionsSheet({
                             <MenuRow
                                 icon = "copy"
                                 label = {t("Kopírovať text")}
+
                                 onPress = {async () => {
                                     await Clipboard.setStringAsync(message.content ?? "")
                                     haptics.success()
@@ -91,9 +90,11 @@ export default function MessageActionsSheet({
                         {can_edit && (
                             <>
                                 <Divider inset = {spacing.md} />
+
                                 <MenuRow
                                     icon = "pen"
                                     label = {t("Upraviť")}
+
                                     onPress = {() => {
                                         onEdit(message)
                                         onClose()
@@ -104,9 +105,11 @@ export default function MessageActionsSheet({
 
                         <>
                             <Divider inset = {spacing.md} />
+
                             <MenuRow
                                 icon = "reply"
                                 label = {t("Odpovedať")}
+
                                 onPress = {() => {
                                     onReply(message)
                                     onClose()
@@ -117,13 +120,16 @@ export default function MessageActionsSheet({
                         {can_delete && (
                             <>
                                 <Divider inset = {spacing.md} />
+
                                 <MenuRow
                                     icon = "trash"
                                     label = {t("Odstrániť správu")}
+
                                     onPress = {() => {
                                         onDelete(message)
                                         onClose()
                                     }}
+
                                     is_danger
                                 />
                             </>

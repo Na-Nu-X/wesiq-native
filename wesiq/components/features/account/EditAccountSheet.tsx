@@ -1,5 +1,3 @@
-// Edit Own Account: Photo, Name, Bio, Links, Contact, Privacy, Language, Log Out, Delete Account
-
 import { useState } from "react"
 import { Pressable, StyleSheet, View } from "react-native"
 import { Image } from "expo-image"
@@ -24,7 +22,7 @@ const MAX_BIO_LENGTH:number = 100 // Defines The Max Bio Length
 const MAX_BIO_LINKS:number = 5 // Defines The Max Bio Links
 const EMAIL_PATTERN:RegExp = /^[^\s@]+@[^\s@]+\.[^\s@]+$/ // Defines The Email Pattern
 
-// Languages Of The App (Native Names Aren't Translated)
+// Defines The Languages Of The App
 const LANGUAGES:{ code:string, name:string }[] = [
     { code: "sk", name: "Slovenčina" },
     { code: "cs", name: "Čeština" },
@@ -53,7 +51,7 @@ interface FormState {
     phone_number:string,
     private_account:boolean,
     data_saving_mode:boolean,
-    picture:PickedPicture|"delete"|null // New Picture, Delete The Current One, Or Keep It
+    picture:PickedPicture|"delete"|null
 }
 
 // Function For Create The Form From The Profile
@@ -66,34 +64,38 @@ const createForm = (profile:Profile):FormState => ({
     phone_number: profile.phone_number ?? "",
     private_account: profile.private_account,
     data_saving_mode: profile.data_saving_mode ?? false,
-    picture: null,
+    picture: null
 })
 
-// Function For Normalize A Typed Link (Adds https:// When Missing)
+// Function For Normalize A Link (Adds https:// When Missing)
 const normalizeLink = (url:string):string|null => {
-    const trimmed:string = url.trim() // Removes Spaces
-    if(!trimmed || /\s/.test(trimmed) || !trimmed.includes(".")) return null
-    return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+    const clean_link:string = url.trim() // Gets The Clean Link
+    if(!clean_link || /\s/.test(clean_link) || !clean_link.includes(".")) return null
+    return /^https?:\/\//i.test(clean_link) ? clean_link : `https://${clean_link}`
 }
 
 interface EditAccountSheetProps {
     visible:boolean,
     onClose:() => void,
-    profile:Profile, // The Logged In User's Own Profile
-    onSaved:() => void // Reloads The Profile
+    profile:Profile,
+    onSaved:() => void
 }
 
-export default function EditAccountSheet({ visible, onClose, profile, onSaved }:EditAccountSheetProps) {
+export default function EditAccountSheet({ 
+    visible,
+    onClose, 
+    profile, 
+    onSaved 
+}:EditAccountSheetProps) {
     const { t, i18n } = useTranslation() // Initializes The Translations
     const { logged_in_user, refreshLoggedInUser, logOut } = useLoggedInUser() // Gets The Logged In User
 
     const [form, setForm] = useState<FormState>(() => createForm(profile)) // Stores The Form
-    const [new_link, setNewLink] = useState<string>("") // Stores The Link Being Added
+    const [new_link, setNewLink] = useState<string>("") // Stores The New Link
     const [errors, setErrors] = useState<{ email_address?:string, phone_number?:string, new_link?:string }>({}) // Stores The Errors
     const [is_saving, setIsSaving] = useState<boolean>(false) // Stores The Information If The Changes Are Being Saved
     const [is_deleting, setIsDeleting] = useState<boolean>(false) // Stores The Information If The Account Is Being Deleted
 
-    // Resets The Form From The Latest Profile Every Time The Sheet Opens (Adjusted During Render)
     const [was_visible, setWasVisible] = useState<boolean>(visible) // Stores If It Was Visible
 
     if(visible !== was_visible) {
@@ -107,7 +109,7 @@ export default function EditAccountSheet({ visible, onClose, profile, onSaved }:
     }
 
     const initial:FormState = createForm(profile) // Gets The Saved Values
-    const is_dirty:boolean = JSON.stringify({ ...form, picture: null }) !== JSON.stringify(initial) || form.picture !== null // Stores The Information If Something Changed
+    const is_dirty:boolean = JSON.stringify({ ...form, picture: null }) !== JSON.stringify(initial) || form.picture !== null // Stores The Information If Something Has Changed
     const is_busy:boolean = is_saving || is_deleting // Stores The Information If A Request Runs
 
     // Function For Update One Field
@@ -115,30 +117,28 @@ export default function EditAccountSheet({ visible, onClose, profile, onSaved }:
         setForm((previous:FormState) => ({ ...previous, [key]: value })) // Sets The Form
     }
 
-    // ---------- Photo ----------
-
     // Function For Pick A New Profile Picture
-    const pickPicture = async ():Promise<void> => {
+    const pickProfilePicture = async ():Promise<void> => {
         try {
             const result:ImagePicker.ImagePickerResult = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1], quality: 0.85 }) // Gets The Result
-            const asset = result.canceled ? null : result.assets[0] // Gets The Picked Image
+            const asset:ImagePicker.ImagePickerAsset|null = result.canceled ? null : result.assets[0] // Gets The Asset (Picked Profile Picture)
+
             if(!asset) return
 
             const extension:string = asset.mimeType?.split("/")[1] ?? "jpg" // Gets The Extension
-            update("picture", { uri: asset.uri, name: asset.fileName ?? `profile_${Date.now()}.${extension}`, mime_type: asset.mimeType ?? "image/jpeg", web_file: asset.file ?? null })
+
+            update("picture", { uri: asset.uri, name: asset.fileName ?? `profile_${Date.now()}.${extension}`, mime_type: asset.mimeType ?? "image/jpeg", web_file: asset.file ?? null }) // Updates The Profile Picture
         }
 
         catch {
-            showAlert(t("Chyba"), t("Pri výbere súborov došlo k chybe."))
+            showAlert(t("Chyba"), t("Pri výbere súborov došlo k chybe.")) // Shows The Alert
         }
     }
 
     const has_current_picture:boolean = Boolean(profile.profile_picture_name) && form.picture !== "delete" // Stores The Information If A Picture Is Shown
 
-    // ---------- Links ----------
-
     // Function For Add A Bio Link
-    const addLink = ():void => {
+    const addBioLink = ():void => {
         const link:string|null = normalizeLink(new_link) // Normalizes The Link
 
         if(!link) {
@@ -151,13 +151,11 @@ export default function EditAccountSheet({ visible, onClose, profile, onSaved }:
             return
         }
 
-        update("bio_links", [...form.bio_links, link].slice(0, MAX_BIO_LINKS))
+        update("bio_links", [...form.bio_links, link].slice(0, MAX_BIO_LINKS)) // Updates The Bio Links
         setNewLink("") // Sets The New Link
         setErrors((previous) => ({ ...previous, new_link: undefined })) // Sets The Errors
         haptics.selection()
     }
-
-    // ---------- Save ----------
 
     // Function For Save The Changes
     const save = async ():Promise<void> => {
@@ -173,10 +171,10 @@ export default function EditAccountSheet({ visible, onClose, profile, onSaved }:
             return
         }
 
-        setIsSaving(true) // Sets The Saving State
+        setIsSaving(true) // Sets The Information That The Changes Are Being Saved
 
-        // Gets The Response
-        const response = await saveAccount({
+        // Sends The Request To The Edit Account API
+        const edited_account_response = await saveAccount({
             first_name: form.first_name.trim(),
             last_name: form.last_name.trim(),
             bio: form.bio.trim(),
@@ -186,29 +184,30 @@ export default function EditAccountSheet({ visible, onClose, profile, onSaved }:
             private_account: form.private_account,
             data_saving_mode: form.data_saving_mode,
             new_profile_picture: form.picture && form.picture !== "delete" ? form.picture : null,
-            delete_profile_picture: form.picture === "delete",
+            delete_profile_picture: form.picture === "delete"
         })
 
-        setIsSaving(false) // Sets The Saving State
+        setIsSaving(false) // Sets The Information That The Changes Aren't Being Saved
 
-        if(!response.ok) {
+        if(!edited_account_response.ok) {
             haptics.error()
-            showAlert(t("Chyba"), response.error.message)
+            showAlert(t("Chyba"), edited_account_response.error.message) // Shows The Alert
             return
         }
 
         haptics.success()
         await refreshLoggedInUser()
         onSaved()
-        onClose()
+        onClose() // Closes The Form
 
-        if(response.message) showAlert(t("Nastavenia účtu"), response.message) // Confirms The Save (A Blocked 7 Day Edit Comes Back As An Error Above)
+        if(edited_account_response.message) showAlert(t("Nastavenia účtu"), edited_account_response.message) // Shows The Alert
     }
 
-    // Function For Close (Asks Before Throwing Away Changes)
+    // Function For Close
     const requestClose = async ():Promise<void> => {
         if(is_busy) return
 
+        // Checks If Something Has Changed
         if(is_dirty) {
             // Checks If It Is Confirmed
             const is_confirmed:boolean = await confirmAction({
@@ -216,22 +215,20 @@ export default function EditAccountSheet({ visible, onClose, profile, onSaved }:
                 message: t("Neuložené zmeny sa stratia."),
                 confirm_label: t("Zahodiť"),
                 cancel_label: t("Pokračovať v úpravách"),
-                is_destructive: true,
+                is_destructive: true
             })
 
             if(!is_confirmed) return
         }
 
-        onClose()
+        onClose() // Closes The Form
     }
 
-    // ---------- Account ----------
-
-    // Function For Change The App Language (Applies Immediately)
+    // Function For Change The App Language
     const changeLanguage = async (language_code:string):Promise<void> => {
         haptics.selection()
-        await i18n.changeLanguage(language_code)
-        await setStoredString("app_language", language_code)
+        await i18n.changeLanguage(language_code) // Changes The Language
+        await setStoredString("app_language", language_code) // Stores The App Language To The Storage
     }
 
     // Function For Log Out
@@ -239,12 +236,12 @@ export default function EditAccountSheet({ visible, onClose, profile, onSaved }:
         const is_confirmed:boolean = await confirmAction({ title: t("Odhlásiť sa?"), confirm_label: t("Odhlásiť sa") }) // Checks If It Is Confirmed
         if(!is_confirmed) return
 
-        onClose()
-        await logOut()
-        router.replace("/")
+        onClose() // Closes The Form
+        await logOut() // Logs Out
+        router.replace("/") // Redirects To The Homepage
     }
 
-    // Function For Delete The Account (Two Confirmations Because It Can't Be Undone After 30 Days)
+    // Function For Delete The Account
     const handleDeleteAccount = async ():Promise<void> => {
         // Checks If It Is Confirmed
         const is_confirmed:boolean = await confirmAction({
@@ -256,34 +253,34 @@ export default function EditAccountSheet({ visible, onClose, profile, onSaved }:
 
         if(!is_confirmed) return
 
-        // Checks If It Is Double Confirmed
+        // Checks If It Is Double Confirmed (Store Subscriptions Can Only Be Cancelled In The Store)
         const is_double_confirmed:boolean = await confirmAction({
             title: t("Naozaj odstrániť účet {{username}}?", { username: profile.username }),
-            message: t("Odstránením účtu sa nezruší predplatné v Google Play ani v App Store. Ak ho máte, zrušte ho v nastaveniach obchodu, inak sa bude naďalej účtovať."), // Store Subscriptions Can Only Be Cancelled In The Store (Required By The Stores)
+            message: t("Odstránením účtu sa nezruší predplatné v Google Play ani v App Store. Ak ho máte, zrušte ho v nastaveniach obchodu, inak sa bude naďalej účtovať."), 
             confirm_label: t("Odstrániť účet"),
             is_destructive: true,
         })
 
         if(!is_double_confirmed) return
 
-        setIsDeleting(true) // Sets The Deleting State
+        setIsDeleting(true) // Sets The Information That The Account Is Being Deleted
         const response = await requestAccountDeletion() // Sends The Request
-        setIsDeleting(false) // Sets The Deleting State
+        setIsDeleting(false) // Sets The Information That The Account Isn't Being Deleted
 
         if(!response.ok) {
-            showAlert(t("Chyba"), response.error.message)
+            showAlert(t("Chyba"), response.error.message) // Shows The Alert
             return
         }
 
-        onClose()
-        await logOut()
-        router.replace("/")
-        showAlert(t("Účet bol odstránený"), response.message)
+        onClose() // Closes The Form
+        await logOut() // Logs Out
+        router.replace("/") // Redirects To The Homepage
+        showAlert(t("Účet bol odstránený"), response.message) // Shows The Alert
     }
 
     if(!logged_in_user) return null
 
-    const picture_preview_uri:string|null = form.picture && form.picture !== "delete" ? form.picture.uri : null // Gets The Preview Of A New Picture
+    const profile_picture_preview:string|null = form.picture && form.picture !== "delete" ? form.picture.uri : null // Gets The Preview Of A New Profile Picture
 
     return (
         <Sheet
@@ -293,20 +290,22 @@ export default function EditAccountSheet({ visible, onClose, profile, onSaved }:
             subtitle = {formatUsername(profile.username)}
             size = "large"
             is_dismissable = {!is_busy}
-            footer = {<Button
-                label = {t("Uložiť zmeny")}
-                icon = "check"
-                onPress = {save}
-                is_loading = {is_saving}
-                is_disabled = {!is_dirty || is_deleting}
-                is_full_width
-            />}
+
+            footer = {
+                <Button
+                    label = {t("Uložiť zmeny")}
+                    icon = "check"
+                    onPress = {save}
+                    is_loading = {is_saving}
+                    is_disabled = {!is_dirty || is_deleting}
+                    is_full_width
+                />
+            }
         >
-            {/* ---------- Photo ---------- */}
             <View style = {styles.photo_row}>
-                {picture_preview_uri ? (
+                {profile_picture_preview ? (
                     <Image
-                        source = {{ uri: picture_preview_uri }}
+                        source = {{ uri: profile_picture_preview }}
                         style = {styles.photo_preview}
                         contentFit = "cover"
                         accessibilityLabel = {t("Nová profilová fotka")}
@@ -317,19 +316,19 @@ export default function EditAccountSheet({ visible, onClose, profile, onSaved }:
 
                 <View style = {styles.photo_actions}>
                     <Button
-                        label = {has_current_picture || picture_preview_uri ? t("Zmeniť fotku") : t("Pridať fotku")}
+                        label = {has_current_picture || profile_picture_preview ? t("Zmeniť fotku") : t("Pridať fotku")}
                         icon = "camera"
                         variant = "secondary"
                         size = "sm"
-                        onPress = {pickPicture}
+                        onPress = {pickProfilePicture}
                     />
 
-                    {(has_current_picture || picture_preview_uri) && (
+                    {(has_current_picture || profile_picture_preview) && (
                         <Button
-                            label = {picture_preview_uri ? t("Zrušiť výber") : t("Odstrániť fotku")}
+                            label = {profile_picture_preview ? t("Zrušiť výber") : t("Odstrániť fotku")}
                             variant = "ghost"
                             size = "sm"
-                            onPress = {() => update("picture", picture_preview_uri ? null : "delete")}
+                            onPress = {() => update("picture", profile_picture_preview ? null : "delete")}
                         />
                     )}
 
@@ -344,7 +343,6 @@ export default function EditAccountSheet({ visible, onClose, profile, onSaved }:
                 </View>
             </View>
 
-            {/* ---------- Profile ---------- */}
             <SectionTitle label = {t("Profil")} />
 
             <View style = {styles.name_row}>
@@ -358,6 +356,7 @@ export default function EditAccountSheet({ visible, onClose, profile, onSaved }:
                     maxLength = {50}
                     container_style = {styles.flex}
                 />
+
                 <TextField
                     label = {t("Priezvisko")}
                     placeholder = {t("Vaše priezvisko")}
@@ -398,11 +397,14 @@ export default function EditAccountSheet({ visible, onClose, profile, onSaved }:
                                 }
 
                                 <View style = {styles.link_row}>
-                                    <View style = {styles.link_icon}><Icon
-                                        name = {getLinkIcon(link)}
-                                        size = {15}
-                                        color = "primary"
-                                    /></View>
+                                    <View style = {styles.link_icon}>
+                                        <Icon
+                                            name = {getLinkIcon(link)}
+                                            size = {15}
+                                            color = "primary"
+                                        />
+                                    </View>
+                                    
                                     <Text
                                         variant = "callout"
                                         numberOfLines = {1}
@@ -410,6 +412,7 @@ export default function EditAccountSheet({ visible, onClose, profile, onSaved }:
                                     >
                                         {getLinkDomain(link)}
                                     </Text>
+
                                     <IconButton
                                         icon = "xmark"
                                         accessibility_label = {`${t("Odstrániť odkaz")}: ${getLinkDomain(link)}`}
@@ -428,13 +431,15 @@ export default function EditAccountSheet({ visible, onClose, profile, onSaved }:
                         <TextField
                             placeholder = {t("Pridať odkaz")}
                             accessibilityLabel = {t("Pridať odkaz")}
-                            icon = {getLinkIcon(new_link)} // Shows The Brand While Typing
+                            icon = {getLinkIcon(new_link)}
                             value = {new_link}
+
                             onChangeText = {(value:string) => {
                                 setNewLink(value) // Sets The New Link
                                 if(errors.new_link) setErrors((previous) => ({ ...previous, new_link: undefined }))
                             }}
-                            onSubmitEditing = {addLink}
+
+                            onSubmitEditing = {addBioLink}
                             autoCapitalize = "none"
                             autoCorrect = {false}
                             keyboardType = "url"
@@ -447,7 +452,7 @@ export default function EditAccountSheet({ visible, onClose, profile, onSaved }:
                         <IconButton
                             icon = "plus"
                             accessibility_label = {t("Pridať odkaz")}
-                            onPress = {addLink}
+                            onPress = {addBioLink}
                             is_disabled = {!new_link.trim()}
                             variant = "soft"
                             size = {50}
@@ -457,7 +462,6 @@ export default function EditAccountSheet({ visible, onClose, profile, onSaved }:
                 )}
             </View>
 
-            {/* ---------- Contact ---------- */}
             <SectionTitle label = {t("Kontakt")} description = {t("Vidíte ho len vy.")} />
 
             <TextField
@@ -490,7 +494,6 @@ export default function EditAccountSheet({ visible, onClose, profile, onSaved }:
 
             <Text variant = "caption" color = "text_muted">{t("Profilové údaje môžete meniť raz za 7 dní. Súkromie a jazyk môžete meniť kedykoľvek.")}</Text>
 
-            {/* ---------- Privacy ---------- */}
             <SectionTitle label = {t("Súkromie")} />
 
             <Card padding = "xs">
@@ -511,7 +514,6 @@ export default function EditAccountSheet({ visible, onClose, profile, onSaved }:
                 />
             </Card>
 
-            {/* ---------- Language ---------- */}
             <SectionTitle label = {t("Jazyk")} description = {t("Zmení sa ihneď.")} />
 
             <View style = {styles.chips}>
@@ -525,7 +527,6 @@ export default function EditAccountSheet({ visible, onClose, profile, onSaved }:
                 ))}
             </View>
 
-            {/* ---------- Account ---------- */}
             <SectionTitle label = {t("Účet")} />
 
             <Card padding = "xs">
@@ -539,7 +540,9 @@ export default function EditAccountSheet({ visible, onClose, profile, onSaved }:
                         size = {15}
                         color = "text_secondary"
                     />
+
                     <Text variant = "body_strong" style = {styles.flex}>{t("Ochrana osobných údajov")}</Text>
+
                     <Icon
                         name = "arrow-up-right-from-square"
                         size = {12}
@@ -560,7 +563,9 @@ export default function EditAccountSheet({ visible, onClose, profile, onSaved }:
                         size = {15}
                         color = "text_secondary"
                     />
+
                     <Text variant = "body_strong" style = {styles.flex}>{t("Odhlásiť sa")}</Text>
+
                     <Icon
                         name = "chevron-right"
                         size = {12}
@@ -581,6 +586,7 @@ export default function EditAccountSheet({ visible, onClose, profile, onSaved }:
                         size = {15}
                         color = "danger"
                     />
+
                     <Text
                         variant = "body_strong"
                         color = "danger"
@@ -588,6 +594,7 @@ export default function EditAccountSheet({ visible, onClose, profile, onSaved }:
                     >
                         {is_deleting ? t("Odstraňuje sa...") : t("Odstrániť účet")}
                     </Text>
+
                     <Icon
                         name = "chevron-right"
                         size = {12}
@@ -610,6 +617,7 @@ function SectionTitle({ label, description }:{ label:string, description?:string
             >
                 {label}
             </Text>
+
             {!!description &&
                 <Text variant = "caption" color = "text_muted">{description}</Text>
             }
@@ -631,7 +639,7 @@ const styles = StyleSheet.create({
     photo_preview: {
         width: 76,
         height: 76,
-        borderRadius: 38, // Half The Size (A Larger Radius Can Render Square On Android)
+        borderRadius: 38,
         backgroundColor: colors.surface_pressed,
     },
 

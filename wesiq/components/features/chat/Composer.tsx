@@ -1,7 +1,5 @@
-// Message Composer: Text, Attachments (Photos / Videos / Files) And Editing
-
-import { ComponentRef, useEffect, useRef, useState } from "react"
-import { ScrollView, StyleSheet, TextInput, View } from "react-native"
+import { useEffect, useRef, useState } from "react"
+import { ScrollView, StyleSheet, View } from "react-native"
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated"
 import { Image } from "expo-image"
 import * as DocumentPicker from "expo-document-picker"
@@ -14,15 +12,21 @@ import { formatMegabytes } from "@/lib/format"
 import { getActiveSubscriptionPlan } from "@/lib/subscription"
 import { getMediaLimits } from "@/components/features/upload-post/mediaRules"
 import { useLoggedInUser } from "@/contexts/LoggedInUserContext"
-import { AudioModule, AudioRecorder, RecordingPresets, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from "expo-audio"
+import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from "expo-audio"
 import { haptics } from "@/lib/haptics"
 import { getFormattedTime } from "@/utils/time"
 import { fitWaveformToBars } from "@/lib/chat"
 import ReplyQuote from "./ReplyQuote"
 
+import type { ComponentRef, RefObject } from "react"
+import type { TextInput, TextInputInstance } from "react-native"
+import type { SharedValue } from "react-native-reanimated"
+import type { MediaLimits } from "@/components/features/upload-post/mediaRules"
+import type { AudioRecorder, RecorderState } from "expo-audio"
 import type { UploadableFile } from "@/lib/api/upload"
-import type { ChatMessage, ChatReplyPreview } from "@/types/models"
+import type { ChatMessage, ChatReplyPreview, SubscriptionPlan } from "@/types/models"
 import type { RecordedVoiceMessage } from "./Conversation"
+import type { AnimatedStyleHandle } from "react-native-reanimated/lib/typescript/hook/commonTypes"
 
 export interface PendingAttachment extends UploadableFile {
     key:string,
@@ -30,13 +34,13 @@ export interface PendingAttachment extends UploadableFile {
     size:number|null
 }
 
-export const MAX_MESSAGE_LENGTH:number = 250 // Same As Before
+export const MAX_MESSAGE_LENGTH:number = 250 // Defines The Max Message Length
 const MAX_ATTACHMENTS:number = 5 // Defines The Max Attachments
 
 export const WAVEFORM_BARS:number = 35 // Defines The Waveform Bars
-const MAX_LIVE_BARS:number = 120 // Most Bars The Live Waveform Can Show (Wide Screens)
-const BAR_WIDTH:number = 3 // Width Of One Waveform Bar
-const BAR_GAP:number = 2 // Gap Between Waveform Bars
+const MAX_LIVE_BARS:number = 120 // Defines The Maximum Live Bars
+const BAR_WIDTH:number = 3 // Defines The Bar Width
+const BAR_GAP:number = 2 // Defines The Bar Gap
 
 interface ComposerProps {
     value:string,
@@ -47,12 +51,12 @@ interface ComposerProps {
     voice_message:RecordedVoiceMessage|null,
     editing:ChatMessage|null,
     onCancelEdit:() => void,
-    reply_on:ChatReplyPreview|null, // Message Being Replied To
+    reply_on:ChatReplyPreview|null,
     onCancelReply:() => void,
     onSend:() => void,
     is_sending:boolean,
-    is_disabled:boolean, // Not Connected Yet
-    onOpenPoll?:() => void // Group Chats Only: Shows The Poll Button
+    is_disabled:boolean,
+    onOpenPoll?:() => void
 }
 
 // Function For Convert Decibels (From -60 dB - 0 dB To 0.05 - 1.0)
@@ -63,14 +67,14 @@ const dbToNormalized = (db?:number):number => {
 }
 
 // Function For Normalize Wave Form
-const normalizeWaveform = (samples:number[], targetBars:number = WAVEFORM_BARS):number[] => {
-    if(samples.length === 0) return Array(targetBars).fill(0.15)
-    if(samples.length <= targetBars) return samples
+const normalizeWaveform = (samples:number[], target_bars:number = WAVEFORM_BARS):number[] => {
+    if(samples.length === 0) return Array(target_bars).fill(0.15)
+    if(samples.length <= target_bars) return samples
 
-    const step:number = samples.length / targetBars // Gets The Step
+    const step:number = samples.length / target_bars // Gets The Step
     const result:number[] = [] // Stores The Result
 
-    for(let i:number = 0; i < targetBars; i++) {
+    for(let i:number = 0; i < target_bars; i++) {
         const start:number = Math.floor(i * step) // Gets The Start
         const end:number = Math.floor((i + 1) * step) // Gets The End
         const slice:number[] = samples.slice(start, Math.max(start + 1, end)) // Gets The Slice
@@ -79,21 +83,26 @@ const normalizeWaveform = (samples:number[], targetBars:number = WAVEFORM_BARS):
         result.push(Number(average.toFixed(3)))
     }
 
-    return result // Returns Result
+    return result // Returns The Result
 }
 
-// Pulsing Red Dot Shown While Recording
+// Function For Render The Recording Dot
 function RecordingDot() {
-    const opacity = useSharedValue<number>(1) // Opacity Of The Dot
+    const opacity:SharedValue<number> = useSharedValue<number>(1) // Gets The Opacity Of The Dot
 
     // Initializes The Pulse Animation
     useEffect(() => {
         opacity.set(withRepeat(withTiming(0.25, { duration: 700 }), -1, true))
     }, [opacity])
 
-    const dot_style = useAnimatedStyle(() => ({ opacity: opacity.get() })) // Gets The Dot Style
+    // Gets The Dot Style
+    const dot_style:AnimatedStyleHandle<{
+        opacity:number
+    }> = useAnimatedStyle(() => ({ opacity: opacity.get() })) 
 
-    return <Animated.View style = {[styles.recording_dot, dot_style]} />
+    return (
+        <Animated.View style = {[styles.recording_dot, dot_style]} />
+    )
 }
 
 export default function Composer({ 
@@ -114,36 +123,37 @@ export default function Composer({
 }:ComposerProps) {
     const { t } = useTranslation() // Initializes The Translations
     const { logged_in_user } = useLoggedInUser() // Gets The Logged In User
-    const plan = getActiveSubscriptionPlan(logged_in_user) // Gets The Plan
-    const limits = getMediaLimits(plan) // Same Limits As The Server
-    const max_file_bytes:number = plan === "free" ? 5_000_000 : 10_000_000 // Documents (Same As The Server)
+
+    const plan:SubscriptionPlan = getActiveSubscriptionPlan(logged_in_user) // Gets The Plan
+    const limits:MediaLimits = getMediaLimits(plan) // Gets The Limits
+    const max_file_bytes:number = plan === "free" ? 5_000_000 : 10_000_000 // Gets The Maximum File Size In Bytes
     const remaining:number = MAX_ATTACHMENTS - attachments.length // Gets The Remaining
-    const input_reference = useRef<ComponentRef<typeof TextInput>>(null) // Focuses The Input When Editing Starts
+    const input_reference:RefObject<TextInputInstance|null> = useRef<ComponentRef<typeof TextInput>>(null) // Gets The Input Reference
 
     const editing_id:number|null = editing?.id ?? null // Gets The Editing ID
     const reply_on_id:number|null = reply_on?.id ?? null // Gets The Reply On ID
 
-    const raw_samples_reference = useRef<number[]>([]) // Stores The Raw Samples Reference
+    const raw_samples_reference:RefObject<number[]> = useRef<number[]>([]) // Stores The Raw Samples Reference
     const [live_waveform, setLiveWaveform] = useState<number[]>([]) // Stores The Live Waveform
-    const [waveform_width, setWaveformWidth] = useState<number>(0) // Stores The Width Available For The Waveform
+    const [waveform_width, setWaveformWidth] = useState<number>(0) // Stores The Waveform Width
 
-    // Initializes The Focus Of The Input When Editing Starts (Long-Press Menu Or Swipe), So The Keyboard Opens
+    // Initializes The Focus Of The Input When Editing Starts
     useEffect(() => {
-        if(editing_id !== null) input_reference.current?.focus()
+        if(editing_id !== null) input_reference.current?.focus() // Focuses The Input
     }, [editing_id])
 
-    // Initializes The Focus Of The Input When Replying Starts (Unless A Voice Message Replaces The Input)
+    // Initializes The Focus Of The Input When Replying Starts
     useEffect(() => {
-        if(reply_on_id !== null) input_reference.current?.focus()
+        if(reply_on_id !== null) input_reference.current?.focus() // Focuses The Input
     }, [reply_on_id])
 
     // Creates The Audio Recorder
     const audio_recorder:AudioRecorder = useAudioRecorder({
         ...RecordingPresets.HIGH_QUALITY,
-        isMeteringEnabled: true,
+        isMeteringEnabled: true
     })
     
-    const audio_recorder_state = useAudioRecorderState(audio_recorder, 100) // Updates The Recorder Every 100 MS
+    const audio_recorder_state:RecorderState = useAudioRecorderState(audio_recorder, 100) // Updates The Recorder Every 100 MS
 
     const MIN_RECORDING_MS:number = 600 // Defines The Minimum Recording In MS
 
@@ -151,24 +161,24 @@ export default function Composer({
     useEffect(() => {
         if(!audio_recorder_state.isRecording) return
 
-        const sample = dbToNormalized(audio_recorder_state.metering) // Gets The Sample
+        const sample:number = dbToNormalized(audio_recorder_state.metering) // Gets The Sample
         raw_samples_reference.current.push(sample)
         setLiveWaveform(raw_samples_reference.current.slice(-MAX_LIVE_BARS)) // Sets The Live Waveform
     }, [audio_recorder_state.isRecording, audio_recorder_state.durationMillis, audio_recorder_state.metering])
 
-    const is_recording:boolean = audio_recorder_state.isRecording // Stores The Information If A Voice Message Is Being Recorded
-    const is_voice_mode:boolean = is_recording || !!voice_message // The Recorder Replaces The Text Input
-    const voice_seconds:number = (is_recording ? audio_recorder_state.durationMillis : (voice_message?.duration ?? 0)) / 1000 // Gets The Shown Duration
+    const is_recording:boolean = audio_recorder_state.isRecording // Gets The Information If A Voice Message Is Being Recorded
+    const is_voice_mode:boolean = is_recording || !!voice_message // Gets The Information If The Voice Mode Is Enabled (The Recorder Replaces The Text Input)
+    const voice_message_duration:number = (is_recording ? audio_recorder_state.durationMillis : (voice_message?.duration ?? 0)) / 1000 // Gets The Voice Message Duration
 
-    const bar_capacity:number = Math.min(MAX_LIVE_BARS, Math.max(1, Math.floor((waveform_width + BAR_GAP) / (BAR_WIDTH + BAR_GAP)))) // Bars That Fit The Width
-    const live_samples:number[] = live_waveform.slice(-bar_capacity) // Newest Samples That Fit
-    const live_bars:(number|null)[] = [...Array<null>(bar_capacity - live_samples.length).fill(null), ...live_samples] // Dots Fill The Rest Until The Recording Is Long Enough
+    const bar_capacity:number = Math.min(MAX_LIVE_BARS, Math.max(1, Math.floor((waveform_width + BAR_GAP) / (BAR_WIDTH + BAR_GAP)))) // Gets The Bar Capacity (Bars That Fit The Width)
+    const live_samples:number[] = live_waveform.slice(-bar_capacity) // Gets The Live Samples
+    const live_bars:(number|null)[] = [...Array<null>(bar_capacity - live_samples.length).fill(null), ...live_samples] // Gets The Live Bars
 
     const can_send:boolean = !is_disabled && !is_sending && (value.trim().length > 0 || attachments.length > 0 || !!voice_message) // Checks If It Can Send
 
-    // Function For Add Picked Files (Skips Files Over The Server Limits And Says Which)
+    // Function For Add Files
     const addFiles = (picked:PendingAttachment[], durations:Map<string, number|null> = new Map()):void => {
-        const rejected:string[] = [] // Gets The Rejected
+        const rejected:string[] = [] // Stores The Rejected Files
 
         // Gets The Accepted
         const accepted:PendingAttachment[] = picked.filter((file:PendingAttachment) => {
@@ -176,32 +186,35 @@ export default function Composer({
             const duration:number|null = durations.get(file.key) ?? null // Gets The Duration
 
             if(file.size !== null && file.size > limit) {
-                rejected.push(`${file.name} (max. ${formatMegabytes(limit)})`)
+                rejected.push(`${file.name} (max. ${formatMegabytes(limit)})`) // Adds The Rejected File
                 return false
             }
 
             if(file.kind === "video" && duration !== null && duration > limits.max_video_seconds) {
-                rejected.push(`${file.name} (max. ${Math.round(limits.max_video_seconds / 60)} min)`)
+                rejected.push(`${file.name} (max. ${Math.round(limits.max_video_seconds / 60)} min)`) // Adds The Rejected File
                 return false
             }
 
             return true
         })
 
-        if(rejected.length > 0) showAlert(t("Niektoré súbory sú príliš veľké"), rejected.join("\n"))
+        if(rejected.length > 0) showAlert(t("Niektoré súbory sú príliš veľké"), rejected.join("\n")) // Shows The Alert
         if(accepted.length > 0) onAttachmentsChange([...attachments, ...accepted].slice(0, MAX_ATTACHMENTS))
     }
 
-    // Function For Pick Photos And Videos
+    // Function For Pick Media (Photos And Videos)
     const pickMedia = async ():Promise<void> => {
-        const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images", "videos"], allowsMultipleSelection: true, selectionLimit: remaining, quality: 0.9 }) // Gets The Result
+        const result:ImagePicker.ImagePickerResult = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images", "videos"], allowsMultipleSelection: true, selectionLimit: remaining, quality: 0.9 }) // Gets The Result
+
         if(result.canceled) return
 
         const durations:Map<string, number|null> = new Map() // Gets The Durations
 
-        addFiles(result.assets.map((asset, index:number) => {
+        // Adds Files
+        addFiles(result.assets.map((asset:ImagePicker.ImagePickerAsset, index:number) => {
             const is_video:boolean = asset.type === "video" // Checks If It Is Video
             const key:string = `${asset.uri}_${Date.now()}_${index}` // Gets The Key
+
             durations.set(key, typeof asset.duration === "number" ? asset.duration / 1000 : null)
 
             return {
@@ -211,16 +224,18 @@ export default function Composer({
                 name: asset.fileName ?? `attachment_${Date.now()}_${index}.${is_video ? "mp4" : "jpg"}`,
                 mime_type: asset.mimeType ?? (is_video ? "video/mp4" : "image/jpeg"),
                 web_file: asset.file ?? null,
-                size: typeof asset.fileSize === "number" ? asset.fileSize : (asset.file?.size ?? null),
+                size: typeof asset.fileSize === "number" ? asset.fileSize : (asset.file?.size ?? null)
             }
         }), durations)
     }
 
     // Function For Pick Documents
     const pickDocuments = async ():Promise<void> => {
-        const result = await DocumentPicker.getDocumentAsync({ type: "*/*", multiple: true, copyToCacheDirectory: true }) // Gets The Result
+        const result:DocumentPicker.DocumentPickerResult = await DocumentPicker.getDocumentAsync({ type: "*/*", multiple: true, copyToCacheDirectory: true }) // Gets The Result
+
         if(result.canceled) return
 
+        // Adds Files
         addFiles(result.assets.slice(0, remaining).map((asset, index:number) => ({
             key: `${asset.uri}_${Date.now()}_${index}`,
             kind: "file" as const,
@@ -228,7 +243,7 @@ export default function Composer({
             name: asset.name,
             mime_type: asset.mimeType ?? "application/octet-stream",
             web_file: asset.file ?? null,
-            size: asset.size ?? null,
+            size: asset.size ?? null
         })))
     }
 
@@ -238,7 +253,7 @@ export default function Composer({
             const permission:ImagePicker.PermissionResponse = await AudioModule.requestRecordingPermissionsAsync() // Gets The Permission
 
             if(!permission.granted) {
-                showAlert(t("Povolenie"), t("Pre nahrávanie hlasových správ povoľte prístup k mikrofónu."))
+                showAlert(t("Povolenie"), t("Pre nahrávanie hlasových správ povoľte prístup k mikrofónu.")) // Shows The Alert
                 return
             }
 
@@ -258,7 +273,7 @@ export default function Composer({
         
         catch {
             haptics.error()
-            showAlert(t("Chyba"), t("Nepodarilo sa spustiť nahrávanie hlasovej správy."))
+            showAlert(t("Chyba"), t("Nepodarilo sa spustiť nahrávanie hlasovej správy.")) // Shows The Alert
         }
     }
 
@@ -287,7 +302,7 @@ export default function Composer({
             // Creates The File
             const file:UploadableFile = {
                 uri,
-                name: uri.split("/").pop() || "voice_message.m4a", // The Recorder Already Gives The File A Unique Name
+                name: uri.split("/").pop() || "voice_message.m4a",
                 mime_type: "audio/mp4"
             }
 
@@ -295,7 +310,7 @@ export default function Composer({
             onVoiceMessageUpdate({
                 file,
                 duration,
-                waveform: normalizeWaveform(raw_samples_reference.current),
+                waveform: normalizeWaveform(raw_samples_reference.current)
             })
 
             haptics.light()
@@ -303,7 +318,7 @@ export default function Composer({
         
         catch {
             haptics.error()
-            showAlert(t("Chyba"), t("Nepodarilo sa uložiť hlasovú správu."))
+            showAlert(t("Chyba"), t("Nepodarilo sa uložiť hlasovú správu.")) // Shows The Alert
         }
     }
 
@@ -340,6 +355,7 @@ export default function Composer({
 
                     <View style = {styles.flex}>
                         <Text variant = "label" color = "primary_text">{t("Úprava správy")}</Text>
+
                         <Text
                             variant = "caption"
                             color = "text_secondary"
@@ -366,11 +382,13 @@ export default function Composer({
                         size = {12}
                         color = "primary"
                     />
+
                     <ReplyQuote
                         reply = {reply_on}
                         current_user_id = {logged_in_user?.id ?? null}
                         variant = "composer"
                     />
+
                     <IconButton
                         icon = "xmark"
                         accessibility_label = {t("Zrušiť odpovedanie")}
@@ -402,6 +420,7 @@ export default function Composer({
                                         size = {16}
                                         color = "primary"
                                     />
+
                                     <Text
                                         variant = "caption"
                                         numberOfLines = {2}
@@ -438,6 +457,7 @@ export default function Composer({
                             icon_color = "primary"
                             is_solid_icon = {false}
                         />
+
                         <IconButton
                             icon = "paperclip"
                             accessibility_label = {t("Pridať súbor")}
@@ -446,6 +466,7 @@ export default function Composer({
                             size = {40}
                             icon_color = "primary"
                         />
+
                         {!!onOpenPoll &&
                             <IconButton
                                 icon = "square-poll-vertical"
@@ -487,13 +508,19 @@ export default function Composer({
                                 is_tabular
                                 style = {styles.voice_time}
                             >
-                                {getFormattedTime("minutes", voice_seconds)}:{getFormattedTime("seconds", voice_seconds, true)}
+                                {getFormattedTime("minutes", voice_message_duration)}:{getFormattedTime("seconds", voice_message_duration, true)}
                             </Text>
 
                             <View style = {styles.waveform_container} onLayout = {(event) => setWaveformWidth(event.nativeEvent.layout.width)}>
                                 {(is_recording ? live_bars : fitWaveformToBars(voice_message?.waveform ?? [], bar_capacity)).map((value:number|null, index:number) => (
                                     <View key = {index} style = {styles.waveform_slot}>
-                                        <View style = {[styles.waveform_bar, value === null ? styles.waveform_bar_empty : is_recording ? null : styles.waveform_bar_ready, { height: value === null ? BAR_WIDTH : Math.max(4, Math.min(22, value * 22)) }]} />
+                                        <View 
+                                            style = {[
+                                                styles.waveform_bar, 
+                                                value === null ? styles.waveform_bar_empty : is_recording ? null : styles.waveform_bar_ready, 
+                                                { height: value === null ? BAR_WIDTH : Math.max(4, Math.min(22, value * 22)) }
+                                            ]} 
+                                        />
                                     </View>
                                 ))}
                             </View>
@@ -641,7 +668,7 @@ const styles = StyleSheet.create({
 
     waveform_slot: {
         flex: 1,
-        alignItems: "center", // Each Bar Gets An Equal Share Of The Width, So The Bars Span The Whole Space
+        alignItems: "center",
     },
 
     waveform_bar: {

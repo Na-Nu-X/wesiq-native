@@ -1,6 +1,6 @@
 // Resets The VirtualizedList Context (Web, react-native-web Has Its Own Copy Of The Lists)
 
-import { ComponentType, ReactNode } from "react"
+import type { ComponentType, ReactNode } from "react"
 
 type Resetter = ComponentType<{ children:ReactNode }>
 

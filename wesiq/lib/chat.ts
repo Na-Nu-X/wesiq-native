@@ -4,7 +4,6 @@ import { DOMAIN } from "@/constants/general"
 import i18n from "@/lib/i18n"
 import { getAccessToken } from "@/lib/api/session"
 import { isRecord } from "@/lib/api/guards"
-import { IS_MOCK_MODE } from "@/lib/api/mocks/install"
 
 import type { PostId } from "@/types/models"
 
@@ -33,11 +32,6 @@ export type ShareResult = { ok:true } | { ok:false, message:string }
 
 // Function For Send A Post To A Chat (Opens A Socket, Waits For The Server's Echo, Then Closes It)
 export const sharePostToChat = async (post_id:PostId, receiver_username:string, sender_id:number):Promise<ShareResult> => {
-    if(IS_MOCK_MODE) {
-        await new Promise<void>((resolve) => setTimeout(resolve, 600))
-        return { ok: true }
-    }
-
     const user_token:string|null = await getAccessToken() // Gets The User Token
     if(!user_token) return { ok: false, message: i18n.t("Príspevok nie je možné zdielať bez prihlásenia.") }
 
@@ -81,11 +75,6 @@ export const sharePostToChat = async (post_id:PostId, receiver_username:string, 
 
 // Function For Send A Article To A Chat (Opens A Socket, Waits For The Server's Echo, Then Closes It)
 export const shareArticleToChat = async (article_id:number, receiver_username:string, sender_id:number):Promise<ShareResult> => {
-    if(IS_MOCK_MODE) {
-        await new Promise<void>((resolve) => setTimeout(resolve, 600))
-        return { ok: true }
-    }
-
     const user_token:string|null = await getAccessToken() // Gets The User Token
     if(!user_token) return { ok: false, message: i18n.t("Príspevok nie je možné zdielať bez prihlásenia.") }
 

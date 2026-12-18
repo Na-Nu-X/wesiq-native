@@ -5,7 +5,6 @@
 import { API_URL } from "@/constants/general"
 import { getStoredString, removeStoredValue, setStoredString } from "@/lib/storage"
 import { isRecord } from "@/lib/api/guards"
-import { IS_MOCK_MODE } from "@/lib/api/mocks/install"
 
 const REFRESH_PATH:string = "token/refresh/" // Defines The Refresh Path
 const REFRESH_TIMEOUT_MS:number = 15000 // Defines The Refresh Timeout MS
@@ -48,7 +47,7 @@ export const endSession = async ():Promise<void> => {
     notifyUnauthorized()
 }
 
-// Function For Read The Expiry (Unix Seconds) From A JWT (Null When It Isn't A Readable JWT, E.g. The Mock Token)
+// Function For Read The Expiry (Unix Seconds) From A JWT (Null When It Isn't A Readable JWT)
 const getTokenExpiry = (token:string):number|null => {
     try {
         const payload:string|undefined = token.split(".")[1] // Gets The Payload
@@ -127,7 +126,7 @@ export const refreshSession = ():Promise<RefreshResult> => {
 // Function For Get An Access Token That Isn't About To Expire (Refreshes It First When Needed)
 export const getAccessToken = async ():Promise<string|null> => {
     const access_token:string|null = await getStoredString("user_token") // Gets The Access Token
-    if(!access_token || IS_MOCK_MODE || !isExpiringSoon(access_token)) return access_token
+    if(!access_token || !isExpiringSoon(access_token)) return access_token
 
     const result:RefreshResult = await refreshSession() // Gets The Result
 
@@ -141,8 +140,6 @@ export const getAccessToken = async ():Promise<string|null> => {
 
 // Function For Handle A 401 Response ("retry" = Send The Request Again With The New Token, "logged_out" = The Session Is Over, "failed" = Couldn't Refresh Right Now)
 export const recoverFromUnauthorized = async (sent_token:string):Promise<"retry"|"logged_out"|"failed"> => {
-    if(IS_MOCK_MODE) return "failed"
-
     const current_token:string|null = await getStoredString("user_token") // Gets The Current Token
     if(current_token && current_token !== sent_token) return "retry" // Another Request Already Refreshed The Token
 

@@ -1,6 +1,4 @@
-// Create Post Flow: 1. Media → 2. Details → 3. Audience → Upload With Progress → Done
-
-import { useReducer, useRef } from "react"
+import { RefObject, useReducer, useRef } from "react"
 import { Platform, ScrollView, StyleSheet, View } from "react-native"
 import { Image } from "expo-image"
 import * as ImagePicker from "expo-image-picker"
@@ -14,12 +12,13 @@ import { toFormDataFile, uploadWithProgress } from "@/lib/api/upload"
 import { isArrayOf, isRecord } from "@/lib/api/guards"
 import { useLoggedInUser } from "@/contexts/LoggedInUserContext"
 import MediaTile, { TILE_HEIGHT, TILE_WIDTH } from "./MediaTile"
-import LocationField, { PostLocation } from "./LocationField"
-import { DraftMedia, formatDuration, formatMegabytes, getMediaIssue, getMediaLimits, MAX_CAPTION_LENGTH, MAX_MEDIA_COUNT, MediaLimits } from "./mediaRules"
+import LocationField from "./LocationField"
+import { formatDuration, formatMegabytes, getMediaIssue, getMediaLimits, MAX_CAPTION_LENGTH, MAX_MEDIA_COUNT } from "./mediaRules"
 
+import type { PostLocation } from "./LocationField"
+import type { DraftMedia, MediaLimits } from "./mediaRules"
 import type { ApiError, ApiResult } from "@/types/api"
-
-// ---------- Types ----------
+import type { JSX } from "react"
 
 export interface CompressTask {
     task_id:string,
@@ -27,14 +26,15 @@ export interface CompressTask {
     post_id:string
 }
 
-// Progress Of Server Side Media Processing (get-upload-progress)
 export interface UploadProgressResponse {
     success:boolean,
+
     upload_progress:{
         task_id:string,
         state:"PENDING"|"PROGRESS"|"SUCCESS"|"FAILURE",
         progress:number
     },
+
     message:string
 }
 
@@ -86,70 +86,149 @@ const INITIAL_STATE:DraftState = {
     allow_comments: true,
     hide_likes: false,
     progress: 0,
-    error: null,
+    error: null
 }
 
 // Function For Update The Draft
 function draftReducer(state:DraftState, action:DraftAction):DraftState {
     switch(action.type) {
-        case "set_step": return { ...state, step: action.step, error: null }
-        case "add_media": return { ...state, media: [...state.media, ...action.media].slice(0, MAX_MEDIA_COUNT) }
-        case "remove_media": return { ...state, media: state.media.filter((item:DraftMedia) => item.key !== action.key) }
+        case "set_step": 
+            return { 
+                ...state, 
+                step: action.step, 
+                error: null 
+            }
 
-        case "move_media": {
-            const index:number = state.media.findIndex((item:DraftMedia) => item.key === action.key) // Gets The Current Index
-            const target:number = index + action.direction // Gets The Target Index
-            if(index === -1 || target < 0 || target >= state.media.length) return state
+        case "add_media": 
+            return { 
+                ...state, 
+
+                media: [
+                    ...state.media, 
+                    ...action.media
+                ].slice(0, MAX_MEDIA_COUNT) 
+            }
+
+        case "remove_media": 
+            return { 
+                ...state, 
+                media: state.media.filter((one_media:DraftMedia) => one_media.key !== action.key) 
+            }
+
+        case "move_media":
+            const index:number = state.media.findIndex((one_media:DraftMedia) => one_media.key === action.key) // Gets The Current Index
+            const target_index:number = index + action.direction // Gets The Target Index
+
+            if(index === -1 || target_index < 0 || target_index >= state.media.length) return state
 
             const media:DraftMedia[] = [...state.media] // Gets The Media
             const [moved] = media.splice(index, 1) // Gets The Moved
-            if(moved) media.splice(target, 0, moved)
-            return { ...state, media }
-        }
 
-        case "update_media": return { ...state, media: state.media.map((item:DraftMedia) => item.key === action.key ? { ...item, ...action.changes } : item) }
-        case "set_caption": return { ...state, caption: action.caption.slice(0, MAX_CAPTION_LENGTH) }
-        case "set_location": return { ...state, location: action.location }
-        case "set_audience": return { ...state, audience: action.audience }
-        case "set_allow_comments": return { ...state, allow_comments: action.value }
-        case "set_hide_likes": return { ...state, hide_likes: action.value }
-        case "upload_started": return { ...state, step: "uploading", progress: 0, error: null }
-        case "upload_progress": return { ...state, progress: action.progress }
-        case "upload_failed": return { ...state, step: "audience", error: action.error }
-        case "upload_finished": return { ...state, step: "done", progress: 100 }
-        case "reset": return INITIAL_STATE
+            if(moved) media.splice(target_index, 0, moved)
+
+            return { 
+                ...state, 
+                media 
+            }
+
+        case "update_media": 
+            return { 
+                ...state, 
+                media: state.media.map((one_media:DraftMedia) => one_media.key === action.key ? { ...one_media, ...action.changes } : one_media) 
+            }
+
+        case "set_caption": 
+            return { 
+                ...state, 
+                caption: action.caption.slice(0, MAX_CAPTION_LENGTH) 
+            }
+
+        case "set_location": 
+            return { 
+                ...state, 
+                location: action.location 
+            }
+
+        case "set_audience": 
+            return { 
+                ...state, 
+                audience: action.audience 
+            }
+
+        case "set_allow_comments": 
+            return { 
+                ...state, 
+                allow_comments: action.value 
+            }
+
+        case "set_hide_likes": 
+            return { 
+                ...state, 
+                hide_likes: action.value 
+            }
+
+        case "upload_started": 
+            return { 
+                ...state, 
+                step: "uploading", 
+                progress: 0, 
+                error: null 
+            }
+
+        case "upload_progress": 
+            return { 
+                ...state, 
+                progress: action.progress 
+            }
+
+        case "upload_failed": 
+            return { 
+                ...state, 
+                step: "audience", 
+                error: action.error 
+            }
+
+        case "upload_finished": 
+            return { 
+                ...state, 
+                step: "done", 
+                progress: 100 
+            }
+
+        case "reset": 
+            return INITIAL_STATE
     }
 }
 
-// ---------- Helpers ----------
-
-// Function For Check If Compress Task
+// Function For Check If It Is Compress Task
 const isCompressTask = (value:unknown):value is CompressTask => {
     return isRecord(value) && typeof value.task_id === "string" && typeof value.post_media_id === "number" && typeof value.post_id === "string"
 }
 
-// Function For Make File Names Unique (The Server Matches Files And Covers By Name)
+// Function For Make An Unique Name
 export const makeUniqueName = (name:string, used_names:Set<string>):string => {
     if(!used_names.has(name)) {
         used_names.add(name)
         return name
     }
 
-    const dot:number = name.lastIndexOf(".") // Gets The Extension Position
+    const dot:number = name.lastIndexOf(".") // Gets The Dot
     const base:string = dot > 0 ? name.slice(0, dot) : name // Gets The Base
     const extension:string = dot > 0 ? name.slice(dot) : "" // Gets The Extension
-    let counter:number = 2 // Gets The Counter
 
-    while(used_names.has(`${base}_${counter}${extension}`)) counter++
+    let counter:number = 2 // Stores The Counter
+
+    while(used_names.has(`${base}_${counter}${extension}`)) counter++ // Increases The Counter
 
     const unique_name:string = `${base}_${counter}${extension}` // Gets The Unique Name
+
     used_names.add(unique_name)
-    return unique_name
+    return unique_name // Returns The Unique Name
 }
 
-// Function For Convert A Picker Asset To Draft Media
+// Function For Convert The Picker Asset To The Draft Media
 export const toDraftMedia = (asset:ImagePicker.ImagePickerAsset, index:number, used_names:Set<string>):DraftMedia => {
-    const is_video:boolean = asset.type === "video" || asset.type === "pairedVideo" // Stores The Information If The Asset Is A Video
+    const is_video:boolean = asset.type === "video" || asset.type === "pairedVideo" // Checks If The Asset Is A Video
     const fallback_name:string = `media_${Date.now()}_${index}.${is_video ? "mp4" : "jpg"}` // Gets The Fallback Name
 
     return {
@@ -159,38 +238,36 @@ export const toDraftMedia = (asset:ImagePicker.ImagePickerAsset, index:number, u
         file_name: makeUniqueName(asset.fileName ?? fallback_name, used_names),
         mime_type: asset.mimeType ?? (is_video ? "video/mp4" : "image/jpeg"),
         file_size: typeof asset.fileSize === "number" ? asset.fileSize : (asset.file?.size ?? null),
-        duration_seconds: typeof asset.duration === "number" ? (Platform.OS === "web" ? asset.duration : asset.duration / 1000) : null, // Native Pickers Report Milliseconds, Web Reports Seconds
+        duration_seconds: typeof asset.duration === "number" ? (Platform.OS === "web" ? asset.duration : asset.duration / 1000) : null,
         width: asset.width,
         height: asset.height,
         web_file: asset.file ?? null,
         is_muted: false,
-        cover: null,
+        cover: null
     }
 }
-
-// ---------- Component ----------
 
 interface UploadPostSheetProps {
     visible:boolean,
     onClose:() => void,
-    onUploaded:(compress_tasks:CompressTask[]) => void // Lets The Feed Track Video Processing
+    onUploaded:(compress_tasks:CompressTask[]) => void
 }
 
 export default function UploadPostSheet({ visible, onClose, onUploaded }:UploadPostSheetProps) {
     const { t } = useTranslation() // Initializes The Translations
     const { logged_in_user } = useLoggedInUser() // Gets The Logged In User
-    const [state, dispatch] = useReducer(draftReducer, INITIAL_STATE) // Stores The Draft
-    const upload_controller = useRef<AbortController|null>(null) // Cancels The Upload
 
-    const limits:MediaLimits = getMediaLimits(getActiveSubscriptionPlan(logged_in_user)) // Gets The Upload Limits
-    const has_invalid_media:boolean = state.media.some((item:DraftMedia) => getMediaIssue(item, limits) !== null) // Stores The Information If Some Media Can't Be Uploaded
-    const is_dirty:boolean = state.media.length > 0 || state.caption.trim().length > 0 || state.location.name.length > 0 // Stores The Information If There Is Something To Lose
+    const [state, dispatch] = useReducer(draftReducer, INITIAL_STATE) // Stores The State
+    const upload_controller:RefObject<AbortController|null> = useRef<AbortController|null>(null) // Stores The Upload Controller
 
-    // ---------- Media ----------
+    const limits:MediaLimits = getMediaLimits(getActiveSubscriptionPlan(logged_in_user)) // Gets The Limits
+    const has_invalid_media:boolean = state.media.some((one_media:DraftMedia) => getMediaIssue(one_media, limits) !== null) // Checks If Some Media Can't Be Uploaded
+    const is_dirty:boolean = state.media.length > 0 || state.caption.trim().length > 0 || state.location.name.length > 0 // Checks If There Is Something To Lose
 
-    // Function For Pick Photos And Videos (The System Picker Needs No Permission Prompt)
+    // Function For Pick Photos And Videos
     const pickMedia = async ():Promise<void> => {
         const remaining:number = MAX_MEDIA_COUNT - state.media.length // Gets The Remaining Slots
+
         if(remaining <= 0) return
 
         try {
@@ -200,20 +277,26 @@ export default function UploadPostSheet({ visible, onClose, onUploaded }:UploadP
                 allowsMultipleSelection: true,
                 selectionLimit: remaining,
                 orderedSelection: true,
-                quality: 1,
+                quality: 1
             })
 
             if(result.canceled) return
 
-            const used_names:Set<string> = new Set(state.media.flatMap((item:DraftMedia) => [item.file_name, item.cover?.file_name ?? ""])) // Gets The Used Names
-            const supported:ImagePicker.ImagePickerAsset[] = result.assets.filter((asset) => !asset.mimeType || asset.mimeType.startsWith("image/") || asset.mimeType.startsWith("video/")) // Gets The Supported
+            const used_names:Set<string> = new Set(state.media.flatMap((one_media:DraftMedia) => [one_media.file_name, one_media.cover?.file_name ?? ""])) // Gets The Used Names
+            const supported:ImagePicker.ImagePickerAsset[] = result.assets.filter((asset:ImagePicker.ImagePickerAsset) => !asset.mimeType || asset.mimeType.startsWith("image/") || asset.mimeType.startsWith("video/")) // Gets The Supported
 
-            if(supported.length < result.assets.length) showAlert(t("Nepodporovaný formát"), t("Niektoré súbory boli vynechané, pretože nie sú fotkou ani videom."))
-            if(supported.length > 0) dispatch({ type: "add_media", media: supported.slice(0, remaining).map((asset, index:number) => toDraftMedia(asset, index, used_names)) })
+            if(supported.length < result.assets.length) showAlert(t("Nepodporovaný formát"), t("Niektoré súbory boli vynechané, pretože nie sú fotkou ani videom.")) // Shows The Alert
+
+            if(supported.length > 0) {
+                dispatch({ 
+                    type: "add_media", 
+                    media: supported.slice(0, remaining).map((asset:ImagePicker.ImagePickerAsset, index:number) => toDraftMedia(asset, index, used_names)) 
+                })
+            }
         }
 
         catch {
-            showAlert(t("Chyba"), t("Pri výbere súborov došlo k chybe."))
+            showAlert(t("Chyba"), t("Pri výbere súborov došlo k chybe.")) // Shows The Alert
         }
     }
 
@@ -221,111 +304,129 @@ export default function UploadPostSheet({ visible, onClose, onUploaded }:UploadP
     const pickCover = async (media:DraftMedia):Promise<void> => {
         try {
             const result:ImagePicker.ImagePickerResult = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.9 }) // Gets The Result
-            const asset = result.canceled ? null : result.assets[0] // Gets The Picked Image
+            const asset:ImagePicker.ImagePickerAsset|null = result.canceled ? null : result.assets[0] // Gets The Picked Image
+
             if(!asset) return
 
-            const used_names:Set<string> = new Set(state.media.flatMap((item:DraftMedia) => [item.file_name, item.cover?.file_name ?? ""])) // Gets The Used Names
+            const used_names:Set<string> = new Set(state.media.flatMap((one_media:DraftMedia) => [one_media.file_name, one_media.cover?.file_name ?? ""])) // Gets The Used Names
 
             dispatch({
                 type: "update_media",
                 key: media.key,
+
                 changes: {
                     cover: {
                         uri: asset.uri,
                         file_name: makeUniqueName(`cover_${asset.fileName ?? `${Date.now()}.jpg`}`, used_names),
                         mime_type: asset.mimeType ?? "image/jpeg",
-                        web_file: asset.file ?? null,
-                    },
-                },
+                        web_file: asset.file ?? null
+                    }
+                }
             })
         }
 
         catch {
-            showAlert(t("Chyba"), t("Pri výbere súborov došlo k chybe."))
+            showAlert(t("Chyba"), t("Pri výbere súborov došlo k chybe.")) // Shows The Alert
         }
     }
-
-    // ---------- Upload ----------
 
     // Function For Upload The Post
     const uploadPost = async ():Promise<void> => {
         if(!logged_in_user) {
-            showAlert(t("Chyba"), t("Príspevok nie je možné pridať bez prihlásenia."))
+            showAlert(t("Chyba"), t("Príspevok nie je možné pridať bez prihlásenia.")) // Shows The Alert
             return
         }
 
         dispatch({ type: "upload_started" })
 
         const controller:AbortController = new AbortController() // Gets The Controller
-        upload_controller.current = controller
+
+        upload_controller.current = controller // Sets The Upload Controller
 
         const form_data:FormData = new FormData() // Gets The Form Data
-        form_data.append("description", state.caption.trim())
-        form_data.append("tagged_users", JSON.stringify([]))
-        form_data.append("added_hashtags", JSON.stringify([]))
-        form_data.append("location", state.location.name.trim())
+
+        form_data.append("description", state.caption.trim()) // Appends The Description To The Form Data
+        form_data.append("tagged_users", JSON.stringify([])) // Appends The Tagged Users To The Form Data
+        form_data.append("added_hashtags", JSON.stringify([])) // Appends The Added Hashtags To The Form Data
+        form_data.append("location", state.location.name.trim()) // Appends The Location To The Form Data
 
         if(state.location.latitude !== null && state.location.longitude !== null) {
-            form_data.append("latitude", String(state.location.latitude))
-            form_data.append("longitude", String(state.location.longitude))
+            form_data.append("latitude", String(state.location.latitude)) // Appends The Latitude To The Form Data
+            form_data.append("longitude", String(state.location.longitude)) // Appends The Longitude To The Form Data
         }
 
-        form_data.append("public_visibility", state.audience === "everyone" ? "True" : "False")
-        form_data.append("allow_comments", state.allow_comments ? "True" : "False")
-        form_data.append("hide_likes", state.hide_likes ? "True" : "False")
+        form_data.append("public_visibility", state.audience === "everyone" ? "True" : "False") // Appends The Public Visibility To The Form Data
+        form_data.append("allow_comments", state.allow_comments ? "True" : "False") // Appends The Allow Comments To The Form Data
+        form_data.append("hide_likes", state.hide_likes ? "True" : "False") // Appends The Hide Likes To The Form Data
 
-        form_data.append("media_data", JSON.stringify(state.media.map((item:DraftMedia, order:number) => ({
-            filename: item.file_name,
+        // Appends The Media Data To The Form Data
+        form_data.append("media_data", JSON.stringify(state.media.map((one_media:DraftMedia, order:number) => ({
+            filename: one_media.file_name,
             order,
-            is_muted: item.type === "video" && item.is_muted,
-            thumbnail_filename: item.cover?.file_name ?? "",
+            is_muted: one_media.type === "video" && one_media.is_muted,
+            thumbnail_filename: one_media.cover?.file_name ?? ""
         }))))
 
         try {
-            for(const item of state.media) {
-                // React Native's FormData Accepts { uri, name, type } Objects, Which TypeScript's DOM Types Don't Know
-                form_data.append("selected_posts", await toFormDataFile({ uri: item.uri, name: item.file_name, mime_type: item.mime_type, web_file: item.web_file }) as Blob)
+            for(const one_media of state.media) {
+                form_data.append("selected_posts", await toFormDataFile({ uri: one_media.uri, name: one_media.file_name, mime_type: one_media.mime_type, web_file: one_media.web_file }) as Blob) // Appends The Selected Posts To The Form Data
 
-                if(item.cover) {
-                    form_data.append("select_thumbnail", await toFormDataFile({ uri: item.cover.uri, name: item.cover.file_name, mime_type: item.cover.mime_type, web_file: item.cover.web_file }) as Blob)
+                if(one_media.cover) {
+                    form_data.append("select_thumbnail", await toFormDataFile({ uri: one_media.cover.uri, name: one_media.cover.file_name, mime_type: one_media.cover.mime_type, web_file: one_media.cover.web_file }) as Blob) // Appends The Select Thumbnail To The Form Data
                 }
             }
         }
 
         catch {
-            dispatch({ type: "upload_failed", error: { kind: "invalid_response", status: null, message: t("Niektorý zo súborov sa nepodarilo načítať.") } })
+            dispatch({ 
+                type: "upload_failed", 
+                
+                error: { 
+                    kind: "invalid_response", 
+                    status: null, 
+                    message: t("Niektorý zo súborov sa nepodarilo načítať.") 
+                } 
+            })
+
             return
         }
 
-        // Gets The Response
-        const response:ApiResult<UploadPostResponse> = await uploadWithProgress<UploadPostResponse>("upload-post/", form_data, {
+        // Sends The Request To The Upload Post API
+        const uploaded_post_response:ApiResult<UploadPostResponse> = await uploadWithProgress<UploadPostResponse>("upload-post/", form_data, {
             signal: controller.signal,
-            onProgress: (progress:number) => dispatch({ type: "upload_progress", progress }),
+            onProgress: (progress:number) => dispatch({ type: "upload_progress", progress })
         })
 
-        upload_controller.current = null
+        upload_controller.current = null // Sets The Upload Controller
 
-        if(!response.ok) {
-            if(response.error.kind === "aborted") {
-                dispatch({ type: "set_step", step: "audience" })
+        if(!uploaded_post_response.ok) {
+            if(uploaded_post_response.error.kind === "aborted") {
+                dispatch({ 
+                    type: "set_step", 
+                    step: "audience" 
+                })
+                
                 return
             }
 
             haptics.error()
-            dispatch({ type: "upload_failed", error: response.error })
+
+            dispatch({ 
+                type: "upload_failed", 
+                error: uploaded_post_response.error 
+            })
+
             return
         }
 
-        const compress_tasks:CompressTask[] = isArrayOf(response.data.compress_tasks, isCompressTask) ? response.data.compress_tasks : [] // Gets The Processing Tasks
-        onUploaded(compress_tasks) // Always Reported, So The Feed Refreshes For Photo-Only Posts Too
+        const compress_tasks:CompressTask[] = isArrayOf(uploaded_post_response.data.compress_tasks, isCompressTask) ? uploaded_post_response.data.compress_tasks : [] // Gets The Compress Tasks
+        onUploaded(compress_tasks)
 
         haptics.success()
         dispatch({ type: "upload_finished" })
     }
 
-    // ---------- Closing ----------
-
-    // Function For Close The Sheet (Asks Before Throwing Away A Draft)
+    // Function For Request Close
     const requestClose = async ():Promise<void> => {
         if(state.step === "uploading") return
 
@@ -342,7 +443,7 @@ export default function UploadPostSheet({ visible, onClose, onUploaded }:UploadP
                 message: t("Vybrané fotky a text sa neuložia."),
                 confirm_label: t("Zahodiť"),
                 cancel_label: t("Pokračovať v úpravách"),
-                is_destructive: true,
+                is_destructive: true
             })
 
             if(!is_confirmed) return
@@ -352,8 +453,6 @@ export default function UploadPostSheet({ visible, onClose, onUploaded }:UploadP
         onClose()
     }
 
-    // ---------- Rendering ----------
-
     const step_index:number = state.step === "media" ? 0 : state.step === "details" ? 1 : 2 // Gets The Step Index
 
     // Gets The Titles
@@ -362,7 +461,7 @@ export default function UploadPostSheet({ visible, onClose, onUploaded }:UploadP
         details: t("Popis a miesto"),
         audience: t("Kto uvidí príspevok"),
         uploading: t("Nahráva sa príspevok"),
-        done: t("Príspevok bol odoslaný"),
+        done: t("Príspevok bol odoslaný")
     }
 
     return (
@@ -388,7 +487,7 @@ export default function UploadPostSheet({ visible, onClose, onUploaded }:UploadP
     )
 
     // Function For Render The Media Step
-    function renderMediaStep() {
+    function renderMediaStep():JSX.Element {
         return (
             <>
                 {state.media.length === 0 ? (
@@ -408,6 +507,7 @@ export default function UploadPostSheet({ visible, onClose, onUploaded }:UploadP
                         </View>
 
                         <Text variant = "heading" align = "center">{t("Vybrať fotky alebo videá")}</Text>
+
                         <Text
                             variant = "callout"
                             color = "text_secondary"
@@ -423,17 +523,17 @@ export default function UploadPostSheet({ visible, onClose, onUploaded }:UploadP
                         contentContainerStyle = {styles.tiles}
                         style = {styles.tiles_scroll}
                     >
-                        {state.media.map((item:DraftMedia, index:number) => (
+                        {state.media.map((one_media:DraftMedia, index:number) => (
                             <MediaTile
-                                key = {item.key}
-                                media = {item}
+                                key = {one_media.key}
+                                media = {one_media}
                                 index = {index}
                                 count = {state.media.length}
-                                issue = {getMediaIssue(item, limits)}
-                                onRemove = {() => dispatch({ type: "remove_media", key: item.key })}
-                                onMove = {(direction:-1|1) => dispatch({ type: "move_media", key: item.key, direction })}
-                                onToggleMute = {() => dispatch({ type: "update_media", key: item.key, changes: { is_muted: !item.is_muted } })}
-                                onPickCover = {() => pickCover(item)}
+                                issue = {getMediaIssue(one_media, limits)}
+                                onRemove = {() => dispatch({ type: "remove_media", key: one_media.key })}
+                                onMove = {(direction:-1|1) => dispatch({ type: "move_media", key: one_media.key, direction })}
+                                onToggleMute = {() => dispatch({ type: "update_media", key: one_media.key, changes: { is_muted: !one_media.is_muted } })}
+                                onPickCover = {() => pickCover(one_media)}
                             />
                         ))}
 
@@ -450,6 +550,7 @@ export default function UploadPostSheet({ visible, onClose, onUploaded }:UploadP
                                     size = {22}
                                     color = "primary"
                                 />
+
                                 <Text variant = "label" color = "primary_text">{t("Pridať")}</Text>
                                 <Text variant = "caption" color = "text_muted">{state.media.length}/{MAX_MEDIA_COUNT}</Text>
                             </Card>
@@ -475,7 +576,9 @@ export default function UploadPostSheet({ visible, onClose, onUploaded }:UploadP
                                 video_size: formatMegabytes(limits.max_video_bytes),
                                 duration: formatDuration(limits.max_video_seconds),
                             })}
+
                             {" "}
+
                             {state.media.length > 1 ? t("Poradie zmeníte šípkami pod náhľadom.") : ""}
                         </Text>
                     </View>
@@ -485,7 +588,7 @@ export default function UploadPostSheet({ visible, onClose, onUploaded }:UploadP
     }
 
     // Function For Render The Details Step
-    function renderDetailsStep() {
+    function renderDetailsStep():JSX.Element {
         return (
             <>
                 <TextField
@@ -504,9 +607,14 @@ export default function UploadPostSheet({ visible, onClose, onUploaded }:UploadP
                     <Chip
                         label = {t("Hashtag")}
                         icon = "hashtag"
+
                         onPress = {() => {
-                            const needs_space:boolean = state.caption.length > 0 && !/\s$/.test(state.caption) // Stores The Information If A Space Is Needed
-                            dispatch({ type: "set_caption", caption: `${state.caption}${needs_space ? " " : ""}#` })
+                            const needs_space:boolean = state.caption.length > 0 && !/\s$/.test(state.caption) // Checks If The Space Is Needed
+
+                            dispatch({ 
+                                type: "set_caption", 
+                                caption: `${state.caption}${needs_space ? " " : ""}#` 
+                            })
                         }}
                     />
                 </View>
@@ -517,8 +625,8 @@ export default function UploadPostSheet({ visible, onClose, onUploaded }:UploadP
     }
 
     // Function For Render The Audience Step
-    function renderAudienceStep() {
-        const first_media:DraftMedia|undefined = state.media[0] // Gets The Cover Media
+    function renderAudienceStep():JSX.Element {
+        const first_media:DraftMedia|undefined = state.media[0] // Gets The First Media
 
         return (
             <>
@@ -534,6 +642,7 @@ export default function UploadPostSheet({ visible, onClose, onUploaded }:UploadP
                                 size = {14}
                                 color = "danger"
                             />
+
                             <Text
                                 variant = "callout"
                                 color = "danger"
@@ -549,9 +658,10 @@ export default function UploadPostSheet({ visible, onClose, onUploaded }:UploadP
                     value = {state.audience}
                     onChange = {(audience:Audience) => dispatch({ type: "set_audience", audience })}
                     accessibility_label = {t("Kto uvidí príspevok")}
+
                     options = {[
                         { value: "everyone", label: t("Všetci"), icon: "earth-europe" },
-                        { value: "followers", label: t("Sledovatelia"), icon: "user-group" },
+                        { value: "followers", label: t("Sledovatelia"), icon: "user-group" }
                     ]}
                 />
 
@@ -611,7 +721,7 @@ export default function UploadPostSheet({ visible, onClose, onUploaded }:UploadP
     }
 
     // Function For Render The Uploading Step
-    function renderUploadingStep() {
+    function renderUploadingStep():JSX.Element {
         return (
             <View style = {styles.status} accessibilityLiveRegion = "polite">
                 <Text
@@ -642,7 +752,7 @@ export default function UploadPostSheet({ visible, onClose, onUploaded }:UploadP
     }
 
     // Function For Render The Done Step
-    function renderDoneStep() {
+    function renderDoneStep():JSX.Element {
         return (
             <View style = {styles.status}>
                 <View style = {styles.done_icon}>
@@ -654,6 +764,7 @@ export default function UploadPostSheet({ visible, onClose, onUploaded }:UploadP
                 </View>
 
                 <Text variant = "heading" align = "center">{t("Hotovo!")}</Text>
+
                 <Text
                     variant = "callout"
                     color = "text_secondary"
@@ -665,8 +776,8 @@ export default function UploadPostSheet({ visible, onClose, onUploaded }:UploadP
         )
     }
 
-    // Function For Render The Footer Buttons
-    function renderFooter() {
+    // Function For Render The Footer
+    function renderFooter():JSX.Element {
         if(state.step === "media") {
             return (
                 <Button
@@ -679,7 +790,7 @@ export default function UploadPostSheet({ visible, onClose, onUploaded }:UploadP
         }
 
         if(state.step === "details" || state.step === "audience") {
-            const is_last:boolean = state.step === "audience" // Stores The Information If This Is The Last Step
+            const is_last:boolean = state.step === "audience" // Checks If This Is The Last Step
 
             return (
                 <View style = {styles.footer_row}>

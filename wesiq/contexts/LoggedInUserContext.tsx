@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react"
+import { createContext, useCallback, useContext, useEffect, useState } from "react"
 import { apiGet, onUnauthorized } from "@/lib/api/client"
 import { clearSession } from "@/lib/api/session"
 import { envelopeWith, isRecord } from "@/lib/api/guards"
@@ -6,6 +6,7 @@ import { getStoredString, removeStoredValue } from "@/lib/storage"
 import { GoogleSignin } from "@react-native-google-signin/google-signin"
 import i18n from "@/lib/i18n"
 
+import type React from "react"
 import type { LoggedInUser } from "@/types/models"
 import type { ApiResult } from "@/types/api"
 

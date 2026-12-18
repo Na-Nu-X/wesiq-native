@@ -1,7 +1,9 @@
 // In-App Subscription Purchases Through RevenueCat (Configured By usePurchasesUser After Login; Not Available On Web)
 
 import { Platform } from "react-native"
-import Purchases, { CustomerInfo, PurchasesError, PurchasesPackage } from "react-native-purchases"
+import Purchases from "react-native-purchases"
+
+import type { CustomerInfo, PurchasesError, PurchasesPackage } from "react-native-purchases"
 
 export type PaidPlan = "basic"|"premium"
 

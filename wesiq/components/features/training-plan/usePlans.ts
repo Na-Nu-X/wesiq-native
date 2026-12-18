@@ -1,38 +1,54 @@
-// Hooks For Loading Training Plans (Reload Automatically When A Plan Is Saved Or Deleted Anywhere)
-
 import { useEffect, useMemo } from "react"
 import { useApiQuery } from "@/hooks/useApiQuery"
 import { onAppEvent } from "@/lib/events"
 import { getOfficialTrainingPlans, getTrainingPlans } from "@/lib/api/endpoints/trainingPlans"
-import { groupPlans, PlanSummary, sortPlans } from "./model"
+import { groupPlans, sortPlans } from "./model"
 
+import type { PlanSummary } from "./model"
 import type { Day, OfficialTrainingPlanExercise, TrainingPlanExercise } from "@/types/models"
+import type { ApiEnvelope } from "@/types/api"
+import type { UseApiQueryResult } from "@/hooks/useApiQuery"
 
-// Function For The Logged In User's Plans
+// Function For Use My Plans
 export function useMyPlans(is_enabled:boolean = true) {
-    const query = useApiQuery("my_training_plans", (signal:AbortSignal) => getTrainingPlans(signal), { is_enabled }) // Gets The Query
+    // Gets The Query
+    const query:UseApiQueryResult<ApiEnvelope & {
+        training_plans:TrainingPlanExercise[]
+    }> = useApiQuery("my_training_plans", (signal:AbortSignal) => getTrainingPlans(signal), { is_enabled }) 
+
     const { refetch } = query // Gets The Refetch
 
-    // Initializes The Reload When Plans Change
-    useEffect(() => onAppEvent("training_plans_changed", () => { refetch() }), [refetch])
+    useEffect(() => onAppEvent("training_plans_changed", () => { refetch() }), [refetch]) // Initializes The Reload When Plans Change
 
     const plans:PlanSummary<TrainingPlanExercise>[] = useMemo(() => sortPlans(groupPlans(query.state.data?.training_plans ?? [])), [query.state.data]) // Gets The Plans
-    return { ...query, plans }
+
+    return { 
+        ...query, 
+        plans 
+    }
 }
 
-// Function For The Official Plans
+// Function For Use Official Training Plans
 export function useOfficialPlans() {
-    const query = useApiQuery("official_training_plans", (signal:AbortSignal) => getOfficialTrainingPlans(signal)) // Gets The Query
+    // Gets The Query
+    const query: UseApiQueryResult<ApiEnvelope & {
+        official_training_plans: OfficialTrainingPlanExercise[];
+    }> = useApiQuery("official_training_plans", (signal:AbortSignal) => getOfficialTrainingPlans(signal)) 
+
     const plans:PlanSummary<OfficialTrainingPlanExercise>[] = useMemo(() => groupPlans(query.state.data?.official_training_plans ?? []), [query.state.data]) // Gets The Plans
-    return { ...query, plans }
+
+    return { 
+        ...query, 
+        plans 
+    }
 }
 
-// Function For Get The Days Used By Plans (Optionally Ignoring One Plan, E.g. The One Being Edited)
+// Function For Get The Taken Days
 export const getTakenDays = (plans:readonly PlanSummary[], except_key:string|null = null):Map<Day, string> => {
     const taken:Map<Day, string> = new Map() // Gets The Taken
 
-    plans.forEach((plan:PlanSummary) => {
-        if(plan.day !== null && plan.key !== except_key && !taken.has(plan.day)) taken.set(plan.day, plan.title)
+    plans.forEach((one_plan:PlanSummary) => {
+        if(one_plan.day !== null && one_plan.key !== except_key && !taken.has(one_plan.day)) taken.set(one_plan.day, one_plan.title)
     })
 
     return taken
