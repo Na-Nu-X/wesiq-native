@@ -1,5 +1,3 @@
-// Small Building Blocks For States: Divider, Empty State, Error State, Skeleton
-
 import { useEffect } from "react"
 import { StyleSheet, View } from "react-native"
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming, Easing, cancelAnimation } from "react-native-reanimated"
@@ -12,14 +10,20 @@ import Button from "./Button"
 import type { DimensionValue, StyleProp, ViewStyle } from "react-native"
 import type { IconName } from "./Icon"
 import type { ApiError } from "@/types/api"
-
-// ---------- Divider ----------
+import type { SharedValue } from "react-native-reanimated"
+import { AnimatedStyleHandle } from "react-native-reanimated/lib/typescript/hook/commonTypes"
 
 export function Divider({ inset = 0, style }:{ inset?:number, style?:StyleProp<ViewStyle> }) {
-    return <View style = {[styles.divider, { marginLeft: inset }, style]} />
+    return (
+        <View 
+            style = {[
+                styles.divider, 
+                { marginLeft: inset }, 
+                style
+            ]}
+        />
+    )
 }
-
-// ---------- Empty State ----------
 
 export interface EmptyStateProps {
     icon:IconName,
@@ -29,7 +33,13 @@ export interface EmptyStateProps {
     is_compact?:boolean
 }
 
-export function EmptyState({ icon, title, message, action, is_compact = false }:EmptyStateProps) {
+export function EmptyState({ 
+    icon, 
+    title, 
+    message, 
+    action, 
+    is_compact = false 
+}:EmptyStateProps) {
     return (
         <View style = {[styles.empty, is_compact ? styles.empty_compact : null]}>
             <View style = {styles.empty_icon}>
@@ -41,6 +51,7 @@ export function EmptyState({ icon, title, message, action, is_compact = false }:
             </View>
 
             <Text variant = {is_compact ? "body_strong" : "heading"} align = "center">{title}</Text>
+
             {!!message &&
                 <Text
                     variant = "callout"
@@ -50,6 +61,7 @@ export function EmptyState({ icon, title, message, action, is_compact = false }:
                     {message}
                 </Text>
             }
+
             {!!action &&
                 <Button
                     label = {action.label}
@@ -62,8 +74,6 @@ export function EmptyState({ icon, title, message, action, is_compact = false }:
         </View>
     )
 }
-
-// ---------- Error State ----------
 
 export function ErrorState({ error, onRetry, is_compact = false }:{ error:ApiError, onRetry?:() => void, is_compact?:boolean }) {
     const { t } = useTranslation() // Initializes The Translations
@@ -79,29 +89,65 @@ export function ErrorState({ error, onRetry, is_compact = false }:{ error:ApiErr
     )
 }
 
-// ---------- Skeleton ----------
-
-export function Skeleton({ width = "100%", height = 14, radius = radii.sm, style }:{ width?:DimensionValue, height?:number, radius?:number, style?:StyleProp<ViewStyle> }) {
-    const opacity = useSharedValue<number>(0.5) // Stores The Opacity
+export function Skeleton({ 
+    width = "100%", 
+    height = 14, 
+    radius = radii.sm, 
+    style 
+}:{ 
+    width?:DimensionValue, 
+    height?:number, 
+    radius?:number, 
+    style?:StyleProp<ViewStyle> 
+}) {
+    const opacity:SharedValue<number> = useSharedValue<number>(0.5) // Stores The Opacity
 
     // Initializes The Pulse Animation
     useEffect(() => {
-        opacity.set(withRepeat(withTiming(1, { duration: 800, easing: Easing.inOut(Easing.ease) }), -1, true))
+        // Sets The Opacity
+        opacity.set(
+            withRepeat(
+                withTiming(
+                    1, 
+
+                    { 
+                        duration: 800, 
+                        easing: Easing.inOut(Easing.ease) 
+                    }
+                ), 
+
+                -1, 
+                true
+            )
+        )
+
         return () => cancelAnimation(opacity)
     }, [opacity])
 
-    const animated_style = useAnimatedStyle(() => ({ opacity: opacity.get() })) // Gets The Animated Style
+    // Gets The Animated Style
+    const animated_style:AnimatedStyleHandle<{
+        opacity:number
+    }> = useAnimatedStyle(() => ({ opacity: opacity.get() }))
 
     return (
         <Animated.View
             accessibilityElementsHidden
             importantForAccessibility = "no-hide-descendants"
-            style = {[{ width, height, borderRadius: radius, backgroundColor: colors.surface_strong }, animated_style, style]}
+
+            style = {[
+                { 
+                    width, 
+                    height, 
+                    borderRadius: radius, 
+                    backgroundColor: colors.surface_strong 
+                }, 
+                
+                animated_style, style
+            ]}
         />
     )
 }
 
-// Skeleton Of A List Row With Avatar (Loading Lists Of Users)
 export function UserRowSkeleton() {
     return (
         <View style = {styles.row_skeleton}>

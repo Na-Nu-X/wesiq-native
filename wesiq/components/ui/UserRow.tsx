@@ -11,9 +11,9 @@ import type { AvatarUser } from "./Avatar"
 
 export interface UserRowProps {
     user:AvatarUser,
-    subtitle?:string, // Defaults To "@username" When The User Has A Name
+    subtitle?:string,
     onPress?:() => void,
-    trailing?:ReactNode, // Action Buttons
+    trailing?:ReactNode,
     accessibility_hint?:string
 }
 
@@ -23,7 +23,13 @@ export const getDisplayName = (user:AvatarUser):string => {
     return full_name || user.username
 }
 
-export default function UserRow({ user, subtitle, onPress, trailing, accessibility_hint }:UserRowProps) {
+export default function UserRow({ 
+    user, 
+    subtitle, 
+    onPress, 
+    trailing, 
+    accessibility_hint 
+}:UserRowProps) {
     const display_name:string = getDisplayName(user) // Gets The Display Name
     const secondary:string|null = subtitle ?? (display_name !== user.username ? formatUsername(user.username) : null) // Gets The Secondary Text
 
@@ -48,6 +54,7 @@ export default function UserRow({ user, subtitle, onPress, trailing, accessibili
                         >
                             {display_name}
                         </Text>
+
                         {user.subscription?.is_active &&
                             <Icon
                                 name = "crown"

@@ -1,17 +1,8 @@
-// Domain Models (Mirror The JSON Shapes Returned By The Django "native-api", Field Names Are Kept In snake_case)
-
-// ---------- Shared ----------
-
-export type ISODateString = string // ISO 8601 Date String From The Server
-
-export type PostId = string // Posts Are Identified By Their Public ID (Not The Database ID)
-
+export type ISODateString = string
+export type PostId = string
 export type ExerciseUnit = "reps"|"seconds"|"steps"
-
-export type Day = 0|1|2|3|4|5|6 // Sunday = 0, Monday = 1, ..., Saturday = 6 (Same As JavaScript Date.getDay)
-
+export type Day = 0|1|2|3|4|5|6
 export type SubscriptionPlan = "free"|"basic"|"premium"
-
 export type UserRole = "user"|"admin"|"developer"
 
 export interface SubscriptionInfo {
@@ -19,9 +10,6 @@ export interface SubscriptionInfo {
     is_active:boolean
 }
 
-// ---------- Users ----------
-
-// Smallest User Reference (Avatar + Username)
 export interface UserSummary {
     id:number,
     username:string,
@@ -29,7 +17,6 @@ export interface UserSummary {
     subscription?:SubscriptionInfo|null
 }
 
-// User Reference With Names (Lists, Search, Tags)
 export interface UserListItem extends UserSummary {
     first_name:string|null,
     last_name:string|null,
@@ -53,9 +40,9 @@ export interface LoggedInUser {
     role:UserRole,
     profile_picture_name:string|null,
     friend_code:string,
-    saved_posts:PostId[], // Public IDs Of Saved Posts
+    saved_posts:PostId[],
     private_account:boolean,
-    follow_requests:FollowRequest[]|null, // Null For Public Accounts
+    follow_requests:FollowRequest[]|null,
     followers_amount:number,
     subscription:SubscriptionInfo|null,
     data_saving_mode:boolean,
@@ -107,8 +94,8 @@ export interface Profile {
     first_name:string|null,
     last_name:string|null,
     username:string,
-    email_address:string|null, // Only For The Logged In User's Own Profile
-    phone_number:string|null, // Only For The Logged In User's Own Profile
+    email_address:string|null,
+    phone_number:string|null,
     role:UserRole,
     profile_picture_name:string|null,
     creation_time:ISODateString,
@@ -136,11 +123,9 @@ export interface Profile {
     years_since_registration:number,
     total_activities:number,
     total_received_likes:number,
-    post_comments:unknown[], // The Server Currently Always Sends An Empty List
+    post_comments:unknown[],
     badges:Badge[]
 }
-
-// ---------- Posts ----------
 
 export interface PostMediaPreview {
     id:number,
@@ -152,8 +137,8 @@ export interface PostMediaPreview {
 
 export interface PostMedia extends PostMediaPreview {
     is_muted:boolean,
-    average_watch_time:number|null, // Only For The Author
-    video_views:number|null, // Only For The Author
+    average_watch_time:number|null,
+    video_views:number|null,
     video_duration?:number|null,
     sprite_sheet:string|null,
     vtt_file:string|null
@@ -223,7 +208,6 @@ export interface ProcessingPost extends Omit<Post, "media"|"likes"|"likes_from_u
     media:ProcessingMedia[]
 }
 
-// Post Shared Into A Chat Message
 export interface SharedPost {
     id:PostId,
     user:UserSummary,
@@ -236,8 +220,6 @@ export interface SharedPost {
     created_at:ISODateString,
     media:PostMediaPreview|null
 }
-
-// ---------- Chat ----------
 
 export type AttachmentType = "image"|"video"|"audio"|"pdf"|"doc"|"excel"|"powerpoint"|"archive"|"text"|"file"
 
@@ -264,25 +246,22 @@ export interface MessageReaction {
 
 export type ChatMessageType = "text"|"post"|"article"|"voice"|"system"|"poll"
 
-// One Answer Of A Group Chat Poll
 export interface ChatPollOption {
     id:number,
     text:string,
     votes_count:number,
-    voter_ids:number[] // Who Voted For It (Shows The Logged In User's Own Vote)
+    voter_ids:number[]
 }
 
-// Group Chat Poll (Sent With "poll" Messages And With "poll_updated" Socket Events)
 export interface ChatPoll {
     id:number,
     question:string,
     allow_multiple:boolean,
     is_closed:boolean,
-    total_voters:number, // People Who Voted (A Multiple-Choice Voter Counts Once)
+    total_voters:number,
     options:ChatPollOption[]
 }
 
-// Quoted Preview Of The Message Being Replied To (Same Shape In The WebSocket And The Native API)
 export interface ChatReplyPreview {
     id:number,
     message_type:ChatMessageType,
@@ -293,15 +272,15 @@ export interface ChatReplyPreview {
 
 export interface ChatMessage {
     id:number,
-    room_id?:number|null, // Missing On Older Servers
-    message_type?:ChatMessageType, // "text" When Missing (Older Servers)
+    room_id?:number|null,
+    message_type?:ChatMessageType,
     sender:UserSummary,
-    content:string|null, // Null For A Shared Post Or Attachments Only
+    content:string|null,
     attachments:Attachment[],
     post:SharedPost|null,
     voice_message:VoiceMessage|null,
     article:Article|null,
-    poll?:ChatPoll|null, // Only On "poll" Messages (Missing On Older Servers)
+    poll?:ChatPoll|null,
     is_read:boolean,
     is_edited:boolean,
     formatted_time:string,
@@ -309,7 +288,7 @@ export interface ChatMessage {
     message_reactions:MessageReaction[],
     is_older_than_15_minutes:boolean,
     is_older_than_1_day:boolean,
-    reply_on?:ChatReplyPreview|null // Null When It Isn't A Reply Or The Original Was Deleted (Missing On Older Servers)
+    reply_on?:ChatReplyPreview|null
 }
 
 export interface ChatReceiver extends UserListItem {
@@ -318,14 +297,11 @@ export interface ChatReceiver extends UserListItem {
     is_muted:boolean
 }
 
-// One Conversation In The Chat List
 export interface ChatPreview {
     id:number,
     sender:UserSummary,
-    content?:string|null // Null For A Shared Post, Missing In Unread Chats From Older Servers
+    content?:string|null
 }
-
-// ---------- Chat Rooms (DMs And Group Chats) ----------
 
 export type ChatRoomRole = "admin"|"member"
 
@@ -335,19 +311,17 @@ export interface ChatRoomMember extends UserSummary {
     role:ChatRoomRole
 }
 
-// Room Of A Conversation (Header, Group Info)
 export interface ChatRoom {
     id:number,
     is_group:boolean,
     name:string|null,
-    avatar:string|null, // Media Path Of The Group Photo
+    avatar:string|null,
     created_by_id:number|null,
     my_role:ChatRoomRole|null,
     members_count:number,
     members:ChatRoomMember[]
 }
 
-// Last Message Shown In The Chat List
 export interface ChatRoomLastMessage {
     id:number,
     message_type:ChatMessageType,
@@ -358,7 +332,6 @@ export interface ChatRoomLastMessage {
     created_at:ISODateString
 }
 
-// One Row Of The Chat List (A DM Has "user", A Group Has "name")
 export interface ChatListRoom {
     room_id:number,
     is_group:boolean,
@@ -377,32 +350,29 @@ export interface ChatSocketEvent {
     action:ChatSocketAction,
     chat_id:number,
     room_id?:number|null,
-    is_group?:boolean, // Notification Events
-    room_name?:string|null, // Notification Events
+    is_group?:boolean,
+    room_name?:string|null,
     message_type?:ChatMessageType,
-    message_id?:number, // System Events
-    added_users?:UserSummary[], // System Events
-    removed_user_ids?:number[], // System Events (Members Removed By An Admin)
-    avatar_changed?:boolean, // System Events (The Group Photo Changed, "avatar" Holds The New One)
-    avatar?:string|null, // System Events
+    message_id?:number,
+    added_users?:UserSummary[],
+    removed_user_ids?:number[],
+    avatar_changed?:boolean,
+    avatar?:string|null,
     message:string|null,
     attachments:Attachment[],
     post:SharedPost|null,
     voice_message:VoiceMessage|null,
     article:Article,
-    poll?:ChatPoll|null, // New Poll Messages And "poll_updated" Events
+    poll?:ChatPoll|null,
     formatted_time?:string,
     sender_id:number,
     sender_username?:string,
     sender_profile_picture_name:string|null,
     emoji?:string,
     emoji_sender_username?:string,
-    reply_on?:ChatReplyPreview|null // New Messages That Reply To Another Message
+    reply_on?:ChatReplyPreview|null
 }
 
-// ---------- Training Plans (Workouts) ----------
-
-// Exercise From The Exercise Library
 export interface Exercise {
     id:number,
     exercise:string,
@@ -412,14 +382,13 @@ export interface Exercise {
     image_filename:string|null
 }
 
-// One Row Of A Training Plan (The Server Stores Every Exercise As A Separate Row Grouped By "training_plan_key")
 export interface TrainingPlanExercise {
     id:number,
     training_plan_key:string,
     day:Day|null,
-    type:string|null, // Title Of The Training Plan (Same For Every Row Of One Plan)
+    type:string|null,
     exercise:string,
-    periods:number[], // Reps / Seconds / Steps For Each Set
+    periods:number[],
     unit:ExerciseUnit,
     order:number,
     is_warm_up:boolean,
@@ -429,9 +398,9 @@ export interface TrainingPlanExercise {
 export interface OfficialTrainingPlanExercise {
     id:number,
     training_plan_key:string,
-    type:string|null, // Title Of The Training Plan (Same For Every Row Of One Plan)
+    type:string|null,
     exercise:string|null,
-    periods:number[]|null, // Reps / Seconds / Steps For Each Set
+    periods:number[]|null,
     unit:ExerciseUnit|null,
     order:number|null,
     is_warm_up:boolean|null
@@ -445,14 +414,11 @@ export interface OfficialTrainingPlanExercise {
     is_locked:boolean
 }
 
-// Training Plan Grouped On The Client
 export interface TrainingPlan {
     key:string,
     day:Day|null,
     exercises:TrainingPlanExercise[]
 }
-
-// ---------- Activity & Tasks ----------
 
 export interface ActivitySummaryExercise {
     color:string,
@@ -486,26 +452,22 @@ export interface CustomTask {
     created_at:ISODateString
 }
 
-// ---------- Blog ----------
-
 export interface Article {
     id:number,
     title:string,
     description:string,
     image_name:string|null,
-    image_version?:number|null, // Modification Time Of The Image (Busts The Image Cache When It's Replaced)
+    image_version?:number|null,
     html_filename:string|null,
     link:string,
     categories:string[],
     visitors:number,
     creation_time:ISODateString,
-    average_rating:number|null, // Null Until Someone Rates It
-    user?:{ username:string } // Only In The Article List (get-article/ Doesn't Send It)
+    average_rating:number|null,
+    user?:{ username:string }
 }
 
-// ---------- Friends Activity (Shared Workouts) ----------
-
-export type FriendActivityId = string // Shared Activities Are Identified By Their Public ID (Not The Database ID)
+export type FriendActivityId = string
 
 export interface FriendActivityAuthor extends UserListItem {
     private_account:boolean,
@@ -516,16 +478,15 @@ export interface FriendActivityAuthor extends UserListItem {
 export interface FriendActivityMedia {
     id:number,
     file:string|null,
-    thumbnail:string|null, // Video Cover (Generated From The First Second When None Was Picked)
+    thumbnail:string|null,
     is_video:boolean,
     is_muted:boolean
 }
 
-// Recorded Workout Copied By The Server From The Saved Activity (Never Sent By The Client)
 export interface FriendActivityWorkout {
-    elapsed_time:number, // Seconds
+    elapsed_time:number,
     gained_xp:number,
-    type:string|null, // Training Plan Title (Null For A Free Stopwatch Workout)
+    type:string|null,
     training_plan_summary:ActivitySummaryExercise[]
 }
 
@@ -535,8 +496,8 @@ export interface FriendActivity {
     description:string|null,
     location:string|null,
     coordinates:Coordinates|null,
-    workout:FriendActivityWorkout|null, // Null When Only Photos / Videos Were Shared
-    media:FriendActivityMedia[], // Only The Already Processed Media
+    workout:FriendActivityWorkout|null,
+    media:FriendActivityMedia[],
     processing_media_amount:number,
     allow_comments:boolean,
     likes:number,
@@ -553,5 +514,5 @@ export interface FriendsActivityComment {
     likes_from_users:number[],
     creation_time:ISODateString,
     parent_id:number|null,
-    level:number // 1 Is A Root Comment, The Server Allows Replies Up To Level 5
+    level:number
 }

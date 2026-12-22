@@ -1,8 +1,6 @@
-// Bio Links: Display Domain And The Brand Icon Of Well-Known Sites
-
 import type { IconName } from "@/components/ui"
 
-// Brand Icons Keyed By The Site's Domains (Subdomains Like m. Or open. Match Too)
+// Defines The Brand Icons
 const BRAND_ICONS:{ icon:IconName, domains:string[] }[] = [
     { icon: "instagram", domains: ["instagram.com", "instagr.am"] },
     { icon: "facebook", domains: ["facebook.com", "fb.com", "fb.me"] },
@@ -28,18 +26,23 @@ const BRAND_ICONS:{ icon:IconName, domains:string[] }[] = [
     { icon: "medium", domains: ["medium.com"] },
     { icon: "vimeo", domains: ["vimeo.com"] },
     { icon: "tumblr", domains: ["tumblr.com"] },
-    { icon: "vk", domains: ["vk.com"] },
+    { icon: "vk", domains: ["vk.com"] }
 ]
 
-// Function For Get The Display Domain Of A Link
+// Function For Get The Link Domain
 export const getLinkDomain = (url:string):string => {
     return url.trim().replace(/^https?:\/\//i, "").replace(/^www\./i, "").split(/[/?#]/)[0] || url
 }
 
-// Function For Get The Icon Of A Link (The Brand For Well-Known Sites, Otherwise A Plain Link)
+// Function For Get The Link Icon
 export const getLinkIcon = (url:string):IconName => {
     const host:string = getLinkDomain(url).toLowerCase().replace(/:\d+$/, "") // Gets The Host Without The Port
 
-    const brand = BRAND_ICONS.find(({ domains }) => domains.some((domain:string) => host === domain || host.endsWith(`.${domain}`))) // Gets The Brand
+    // Gets The Brand
+    const brand:{
+        icon:any,
+        domains:string[]
+    }|undefined = BRAND_ICONS.find(({ domains }) => domains.some((domain:string) => host === domain || host.endsWith(`.${domain}`)))
+
     return brand?.icon ?? "link"
 }

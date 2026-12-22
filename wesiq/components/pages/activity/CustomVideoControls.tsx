@@ -15,6 +15,7 @@ import i18n from "@/lib/i18n"
 import type { LayoutChangeEvent, GestureResponderEvent } from "react-native"
 import type { VideoPlayer } from "expo-video"
 import type { Media } from "@/components/pages/community/Feed"
+import type { RefObject } from "react"
 
 export interface vtt {
     start:number,
@@ -66,7 +67,7 @@ const parseVttTime = (time:string):number => {
 // Function For Load The VTT Scrubber Previews
 const loadVttPreviews = async (vtt_url:string):Promise<vtt[]> => {
     try {
-        const response:Response = await fetch(`${DOMAIN}/media/${vtt_url}`) // Sends The GET Request To The Server
+        const response:Response = await fetch(`${DOMAIN}/media/${vtt_url}`) // Sends The Request For The VTT File
         const text:string = await response.text() // Gets The Text Content Of The VTT File
         const regex:RegExp = /(\d{2}:\d{2}:\d{2}\.\d{3}) --> (\d{2}:\d{2}:\d{2}\.\d{3})\s+(.+)#xywh=(\d+),(\d+),(\d+),(\d+)/g // Gets The Regex
 
@@ -77,7 +78,7 @@ const loadVttPreviews = async (vtt_url:string):Promise<vtt[]> => {
             x: parseInt(match[4] as string),
             y: parseInt(match[5] as string),
             w: parseInt(match[6] as string),
-            h: parseInt(match[7] as string),
+            h: parseInt(match[7] as string)
         }))
     }
 
@@ -87,7 +88,7 @@ const loadVttPreviews = async (vtt_url:string):Promise<vtt[]> => {
     }
 }
 
-const COMPACT_CONTROLS_WIDTH:number = 480 // Below This The Full Row Doesn't Fit
+const COMPACT_CONTROLS_WIDTH:number = 480 // Defines The Controls Width
 
 export const CustomVideoControls = ({ 
     one_post_media,
@@ -119,17 +120,16 @@ export const CustomVideoControls = ({
 }:CustomVideoControlsProps) => {
     const { t } = useTranslation() // Initializes The Translations
 
-    const [controls_width, setControlsWidth] = useState<number>(0) // Stores The Width Of The Controls (For The Compact Layout)
+    const [controls_width, setControlsWidth] = useState<number>(0) // Stores The Width Of The Controls
     const [scrubber_progress, setScrubberProgress] = useState<number>(0) // Stores The Scrubber Progress
     
     const [scrubber_time, setScrubberTime] = useState<number>(0) // Stores The Scrubber Time
     const [vtt_video_previews, setVttVideoPreviews] = useState<vtt[]>([]) // Stores The VTT Video Previews
 
-    const scrubber_width_reference = useRef<number>(0) // Stores The Scrubber Width Reference
+    const scrubber_width_reference:RefObject<number> = useRef<number>(0) // Stores The Scrubber Width Reference
 
-
-    const [local_volume, setLocalVolume] = useState<number>(volume) // Stores The Slider Position While Dragging
-    const [synced_volume, setSyncedVolume] = useState<number>(volume) // Stores The Last Volume From The Player
+    const [local_volume, setLocalVolume] = useState<number>(volume) // Stores The Local Volume (Slider Position While Dragging)
+    const [synced_volume, setSyncedVolume] = useState<number>(volume) // Stores The Synced Volume
 
     // Follows The Player Volume When It Changes Outside Of The Slider
     if(synced_volume !== volume) {
@@ -139,7 +139,7 @@ export const CustomVideoControls = ({
 
     // Function For Get The Volume Icon
     const getVolumeIcon = ():string => {
-        const current_volume:number = is_muted ? 0 : volume // Gets The Current Volume (0 If The Video Is Muted)
+        const current_volume:number = is_muted ? 0 : volume // Gets The Current Volume
 
         if(current_volume === 0) return "volume-xmark"
         if(current_volume <= 0.5) return "volume-low"
@@ -158,8 +158,9 @@ export const CustomVideoControls = ({
         if(!one_post_media.vtt_file) return
         let is_active:boolean = true // Checks If It Is Active
 
+        // Loads The VTT Previews
         loadVttPreviews(one_post_media.vtt_file).then((previews:vtt[]) => {
-            if(is_active) setVttVideoPreviews(previews) // Replaces The Previews (They Were Appended Again On Every Media Change)
+            if(is_active) setVttVideoPreviews(previews) // Sets The VTT Video Previews
         })
 
         return () => { is_active = false }
@@ -167,24 +168,24 @@ export const CustomVideoControls = ({
 
     // Function For Initialize The Video Preview
     const initializeVideoPreview = ():void => {
-        const current_video_preview:vtt|null = vtt_video_previews.find(one_vtt_video_preview => (scrubber_time / 1000) >= one_vtt_video_preview.start && (scrubber_time / 1000) <= one_vtt_video_preview.end) || null // Gets The Current Video Preview
+        const current_video_preview:vtt|null = vtt_video_previews.find((one_vtt_video_preview:vtt) => (scrubber_time / 1000) >= one_vtt_video_preview.start && (scrubber_time / 1000) <= one_vtt_video_preview.end) || null // Gets The Current Video Preview
         onVttVideoScrubberPreviewUpdate(current_video_preview) // Sets The VTT Video Scrubber Preview
         if(one_post_media.sprite_sheet) onVttVideoScrubberPreviewImageUpdate(`media/${one_post_media.sprite_sheet}`) // Sets The VTT Video Scrubber Preview
     }
 
     // Initializes The Load Of The VTT File Data
     useEffect(() => {
-        initializeVideoPreview() // Loads The VTT File Data
+        initializeVideoPreview() // Initializes The Video Preview
     }, [scrubber_time, vtt_video_previews, one_post_media, scrubber_position])
 
-    // Function For Calculate And Set The Scrubber Progress (Works On Web And Native)
+    // Function For Calculate And Set The Scrubber Progress
     const calculateAndSetScrubberProgress = (event:GestureResponderEvent):number|undefined => {
         const scrubber_width:number = scrubber_width_reference.current // Gets The Scrubber Width
 
         if(scrubber_width === 0) return
     
-        const native_event:any = event.nativeEvent as any // Gets The Native Event (iOS / Android)
-        const scrubber_position:number|undefined = native_event.locationX ?? native_event.offsetX // Gets Current Clicked Scrubber Position
+        const native_event:any = event.nativeEvent as any // Gets The Native Event
+        const scrubber_position:number|undefined = native_event.locationX ?? native_event.offsetX // Gets The Current Clicked Scrubber Position
     
         if(scrubber_position === undefined) return
     
@@ -198,7 +199,7 @@ export const CustomVideoControls = ({
         return scrubber_progress // Returns The Scrubber Progress
     }
 
-    // Scrubber Touch Handling (Plain Responder Props, So Every Render Uses The Current Duration)
+    // Gets The Scrubber Responder (Scrubber Touch Handling)
     const scrubber_responder = {
         onStartShouldSetResponder: ():boolean => true, // Enables The Tap
         onMoveShouldSetResponder: ():boolean => true, // Enables The Move
@@ -208,21 +209,21 @@ export const CustomVideoControls = ({
         onResponderGrant: (event:GestureResponderEvent):void => {
             onStopControlsTimer() // Stops The Controls Timer
             onIsScrubberDragged(true) // Sets The Information That The Scrubber Is Dragged
-            calculateAndSetScrubberProgress(event) // Calculate End Set The Scrubber Progress
+            calculateAndSetScrubberProgress(event) // Calculates End Sets The Scrubber Progress
         },
 
         // Move (mousemove / touchmove)
         onResponderMove: (event:GestureResponderEvent):void => {
-            calculateAndSetScrubberProgress(event) // Calculate End Set The Scrubber Progress
+            calculateAndSetScrubberProgress(event) // Calculates End Sets The Scrubber Progress
         },
 
         // Tap End (mouseup / touchend)
         onResponderRelease: (event:GestureResponderEvent):void => {
             onIsScrubberDragged(false) // Sets The Information That The Scrubber Isn't Dragged
 
-            const scrubber_progress:number|undefined = calculateAndSetScrubberProgress(event) // Calculate End Set The Scrubber Progress
+            const scrubber_progress:number|undefined = calculateAndSetScrubberProgress(event) // Calculates The Current Scrubber Progress
 
-            const current_video:VideoPlayer|null = getCurrentVideo() // Gets The Current Video (Normal / Fullscreen)
+            const current_video:VideoPlayer|null = getCurrentVideo() // Gets The Current Video
 
             if(scrubber_progress !== undefined && duration > 0 && current_video) {
                 const video_time:number = scrubber_progress * duration // Gets The Video Time
@@ -235,12 +236,12 @@ export const CustomVideoControls = ({
 
         // Drag Taken Over By The System
         onResponderTerminate: ():void => {
-            onIsScrubberDragged(false)
-            onStartControlsTimer()
-        },
+            onIsScrubberDragged(false) // Sets The Information That The Scrubber Isn't Dragged
+            onStartControlsTimer() // Starts The Controls Timer
+        }
     }
 
-    const is_compact:boolean = controls_width > 0 && controls_width < COMPACT_CONTROLS_WIDTH // Narrow Post: Drops The Volume Slider And Step Buttons So Settings And Fullscreen Stay Visible
+    const is_compact:boolean = controls_width > 0 && controls_width < COMPACT_CONTROLS_WIDTH // Checks If It Is Compact
 
     return (
         <View
@@ -251,7 +252,6 @@ export const CustomVideoControls = ({
             <View className = "buttons" style = {styles.buttons}>
                 <View 
                     className = "play_pause" 
-                   
                     style = {styles.play_pause}
                 >
                     <Icon
@@ -266,9 +266,7 @@ export const CustomVideoControls = ({
 
                 {Platform.OS === "web" && !is_compact && (
                     <>
-                        <View 
-                            className = "step_back" 
-                        >
+                        <View className = "step_back">
                             <Icon
                                 icon_name = "arrow-rotate-left"
                                 accessibility_label = {t("Späť o 5 sekúnd")}
@@ -279,9 +277,7 @@ export const CustomVideoControls = ({
                             />
                         </View>
 
-                        <View 
-                            className = "step_further" 
-                        >
+                        <View className = "step_further">
                             <Icon
                                 icon_name = "arrow-rotate-right"
                                 accessibility_label = {t("Dopredu o 5 sekúnd")}
@@ -299,7 +295,7 @@ export const CustomVideoControls = ({
 
                     style = {[
                         styles.timer,
-                        Platform.OS === "web" ? { paddingLeft: 10 } : { paddingLeft: 0 },
+                        Platform.OS === "web" ? { paddingLeft: 10 } : { paddingLeft: 0 }
                     ]}
                 >
                     <Text 
@@ -307,7 +303,6 @@ export const CustomVideoControls = ({
 
                         style = {[
                             {
-                                // width: "4ch"
                                 textAlign: "center",
                                 color: SECONDARY_COLOR,
                             },
@@ -331,9 +326,7 @@ export const CustomVideoControls = ({
                     <Text
                         style = {[
                             {
-                                // width: 40,
                                 width: 10,
-                                // width: "4ch"
                                 textAlign: "center",
                                 color: SECONDARY_COLOR,
                             },
@@ -349,7 +342,6 @@ export const CustomVideoControls = ({
                         
                         style = {[
                             {
-                                // width: "4ch"
                                 textAlign: "center",
                                 color: SECONDARY_COLOR,
                             },
@@ -371,15 +363,19 @@ export const CustomVideoControls = ({
                     {!one_post_media.is_muted && (
                         <>
                             {!is_compact &&
-                                <View style = {{ flexDirection: "row", alignItems: "center" }}>
+                                <View 
+                                    style = {{ 
+                                        flexDirection: "row", 
+                                        alignItems: "center",
+                                    }}
+                                >
                                     <Slider
                                         minimumValue = {0}
                                         maximumValue = {1}
                                         step = {0.01}
                                         value = {is_muted ? 0 : local_volume}
                                         onValueChange = {(value:number[]) => setLocalVolume(value[0])} 
-                                        onSlidingComplete = {(value:number[]) => onChangeVideoVolume(value[0])} // Changes The Video Volume
-                              
+                                        onSlidingComplete = {(value:number[]) => onChangeVideoVolume(value[0])}
                                         minimumTrackTintColor = {DARK_BLUE_COLOR}
                                         maximumTrackTintColor = {BLUE_COLOR}
                                         thumbTintColor = {DARK_BLUE_COLOR}
@@ -535,14 +531,11 @@ export const CustomVideoControls = ({
 
 const styles = StyleSheet.create({
     controls: {
-        // display: "none",
-        // opacity: 0,
         position: "absolute",
         bottom: BIG_BORDER_RADIUS / 2,
         gap: 10,
         width: "100%",
-        paddingBottom: 18, // Keeps The Buttons Above The Scrubber (It Is Absolute At The Bottom And Its Thumb Reaches 5px Above The Bar)
-        // transition: display 0.3s ease allow-discrete 1s, opacity 0.3s ease 1s;
+        paddingBottom: 18,
         zIndex: 100,
     },
 
@@ -563,8 +556,6 @@ const styles = StyleSheet.create({
         marginRight: "auto",
         paddingVertical: 5,
         paddingHorizontal: 10,
-        // font-family: $article-heading-font;
-        // font-variant-numeric: tabular-nums;
         fontSize: 15,
         backgroundColor: transparentize(MAIN_COLOR, 0.8),
         borderRadius: 28 / 2,
@@ -581,7 +572,6 @@ const styles = StyleSheet.create({
     },
 
     volume: {
-        // direction: "rtl",
         position: "relative",
         height: 5,
         borderRadius: 5 / 2,
@@ -592,34 +582,20 @@ const styles = StyleSheet.create({
         bottom: "50%",
         left: -45,
         transform: [{ translateY: "50%" }],
-        // width: 4ch;
         width: 40,
         textAlign: "right",
         color: SECONDARY_COLOR,
-        // font-variant-numeric: tabular-nums;
         fontSize: 15,
     },
 
     mute_unmute: {
         width: 25,
         textAlign: "right",
-        // transition: transform 0.3s ease;
-
-        // &:hover {
-        //     transform: scale(1.1);
-        //     cursor: pointer;
-        // }
     },
 
     muted: {
         width: 22.5,
         textAlign: "right",
-        // transition: transform 0.3s ease;
-
-        // &:hover {
-        //     transform: scale(1.1);
-        //     cursor: pointer;
-        // }
     },
 
     scrubber_hitbox: {
@@ -627,9 +603,7 @@ const styles = StyleSheet.create({
         bottom: -10 + (5 / 2),
         left: 12.5,
         right: 12.5,
-        // width: "100%",
         height: 20,
-        // marginHorizontal: "auto",
         paddingVertical: 5,
     },
 
@@ -638,20 +612,10 @@ const styles = StyleSheet.create({
         bottom: 0,
         left: 12.5,
         right: 12.5,
-        // width: "100%",
         height: 5,
         backgroundColor: LIGHT_BLUE_COLOR,
         borderRadius: 8 / 2,
         pointerEvents: "none",
-
-        // &:hover {
-        //     // height: 8px;
-
-        //     &::after {
-        //         background-color: $dark-blue-color;
-        //         transform: translateY(-50%) scale(1.2);
-        //     }
-        // }
     },
 
     scrubber_track: {
@@ -661,7 +625,6 @@ const styles = StyleSheet.create({
         height: 5,
         backgroundColor: DARK_BLUE_COLOR,
         borderRadius: 8 / 2,
-        // transition: width 0.1s linear;
         zIndex: 100,
         pointerEvents: "none",
     },
@@ -680,7 +643,6 @@ const styles = StyleSheet.create({
         marginLeft: 0,
         backgroundColor: DARK_BLUE_COLOR,
         borderRadius: "50%",
-        // transition: transform 0.3s ease, margin-left 0.1s linear, background-color 0.3s ease;
         zIndex: 100,
         pointerEvents: "none",
     },
@@ -692,7 +654,6 @@ const styles = StyleSheet.create({
         height: 5,
         backgroundColor: BLUE_COLOR,
         borderRadius: 8 / 2,
-        // transition: width 0.1s linear;
         zIndex: 50,
         pointerEvents: "none",
     },

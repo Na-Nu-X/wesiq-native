@@ -10,7 +10,11 @@ interface DynamicImageProps {
     style?:StyleProp<ImageStyle>,
 }
 
-export const DynamicImage = ({ uri, style, scale_by_aspect_ratio = false }: DynamicImageProps) => {
+export const DynamicImage = ({ 
+    uri, 
+    style, 
+    scale_by_aspect_ratio = false 
+}: DynamicImageProps) => {
     const { t } = useTranslation() // Initializes The Translations
 
     const [dimensions, setDimensions] = useState<{ width:number, height:number }|null>(null) // Stores The Dimensions

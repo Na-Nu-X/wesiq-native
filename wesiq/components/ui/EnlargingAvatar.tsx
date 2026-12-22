@@ -22,16 +22,16 @@ export default function EnlargingAvatar({
     delay_long_press = 250,
     onPress
 }:EnlargingAvatarProps) {
-    const [is_visible, setIsVisible] = useState<boolean>(false) // Stores The Information If The Preview Modal Is Open
-    const [progress] = useState<Animated.Value>(() => new Animated.Value(0)) // Stores The Open / Close Animation Progress (Created Once, Not Read From A Ref During Render)
+    const [is_visible, setIsVisible] = useState<boolean>(false) // Stores The Information If The Preview Is Visible
+    const [progress] = useState<Animated.Value>(() => new Animated.Value(0)) // Stores The Animation Progress
     const has_picture:boolean = getProfilePictureUrl(user) !== null // Stores The Information If The User Has A Profile Picture
 
     // Function For Open The Preview
     const openPreview = ():void => {
         if(!has_picture) return
 
-        progress.setValue(0)
-        setIsVisible(true) // Opens The Preview
+        progress.setValue(0) // Sets The Animation Progress
+        setIsVisible(true) // Sets The Information That The Preview Is Visible
 
         // Runs The Animation
         Animated.spring(progress, {
@@ -49,7 +49,7 @@ export default function EnlargingAvatar({
             duration: 140,
             useNativeDriver: true
         }).start(({ finished }) => {
-            if(finished) setIsVisible(false) // Closes The Preview
+            if(finished) setIsVisible(false) // Sets The Information That The Preview Isn't Visible
         })
     }
 

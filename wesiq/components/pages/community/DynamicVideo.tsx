@@ -20,13 +20,14 @@ import { useEventListener } from "expo"
 import { needs_hls_library, useHlsSource } from "@/lib/hls"
 import { apiPost } from "@/lib/api/client"
 
-import type { RefObject } from "react"
+import type { JSX, RefObject } from "react"
 import type { AppStateStatus, NativeEventSubscription } from "react-native"
 import type { SourceLoadEventPayload, VideoPlayer } from "expo-video"
 import type { LoggedInUser } from "@/types/models"
 import type { Post, Media } from "@/components/pages/community/Feed"
 import type { ApiEnvelope, ApiResult } from "@/types/api"
 import type { vtt } from "../activity/CustomVideoControls"
+import type { EdgeInsets } from "react-native-safe-area-context"
 
 interface DynamicVideoProps {
     logged_in_user:LoggedInUser|null,
@@ -54,14 +55,13 @@ interface DynamicVideoProps {
     onStartControlsTimer:() => void
 }
 
-// Function For Lock The Screen To Landscape (Fullscreen Landscape Video) Or Back To Portrait (The Rest Of The App)
+// Function For Lock The Screen To Landscape Or Back To Portrait
 const lockOrientation = (is_landscape:boolean):void => {
     if(Platform.OS === "web") return
     ScreenOrientation.lockAsync(is_landscape ? ScreenOrientation.OrientationLock.LANDSCAPE : ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {})
 }
 
-// Function For Get The Seconds Since A Timestamp (Called Only From Effects)
-const getSecondsSince = (start_ms:number):number => (Date.now() - start_ms) / 1000
+const getSecondsSince = (start_time:number):number => (Date.now() - start_time) / 1000 // Function For Get The Seconds Since A Timestamp
 
 export const DynamicVideo = ({ 
     logged_in_user,
@@ -94,14 +94,14 @@ export const DynamicVideo = ({
     const thumbnail_url:string = `${DOMAIN}/media/${one_post_media.thumbnail}` // Sets The Thumbnail URL
 
     const [active_quality, setActiveQuality] = useState<number>(data_saving_mode ? 480 : -1) // Stores The Active Video Quality (480p When The Data Saving Mode Is Enabled, Otherwise Auto By Default)
-    const saved_position = useRef<number>(0) // Stores The Saved Video Position
+    const saved_position:RefObject<number> = useRef<number>(0) // Stores The Saved Video Position
     const [video_speed, setVideoSpeed] = useState<number>(1) // Stores The Video Speed
 
     const normal_video:RefObject<VideoPlayer|null> = useRef<VideoPlayer|null>(null) // Stores The Normal Video Reference
-    const insets = useSafeAreaInsets() // Keeps The Fullscreen Controls Away From The Notch And Home Indicator
+    const insets:EdgeInsets = useSafeAreaInsets() // Keeps The Fullscreen Controls Away From The Notch And Home Indicator
     const { width: window_width, height: window_height } = useWindowDimensions() // Gets The Window Width And Window Height
-    const is_landscape:boolean = window_width > window_height // Checks If It Is Landscape
-    const getCurrentVideo = ():VideoPlayer|null => normal_video.current // One Player Serves Both The Post And The Fullscreen View
+    const is_landscape:boolean = window_width > window_height // Checks If The Video Is Landscape
+    const getCurrentVideo = ():VideoPlayer|null => normal_video.current // Gets The Current Video
 
     const [is_muted, setIsMuted] = useState<boolean>(false) // Stores The Information If The Video Is Muted
     const [volume, setVolume] = useState<number>(0) // Stores The Video Volume
@@ -113,61 +113,68 @@ export const DynamicVideo = ({
     const [is_settings_open, setIsSettingsOpen] = useState<boolean>(false) // Stores The Information If The Video Settings Are Open
     const [video_settings_sheet, setVideoSettingsSheet] = useState<"main"|"quality"|"speed">("main") // Stores The Active Video Settings Sheet
 
-    const [is_fullscreen, setIsFullscreen] = useState<boolean>(false) // Stores The Information If The Video Is In Fullscreen Mode
-    const [are_fullscreen_controls_visible, setAreFullscreenControlsVisible] = useState<boolean>(true) // Stores If The Fullscreen Controls Are Visible (Own Visibility, So Taps On The Post Behind Can't Hide Them)
+    const [is_fullscreen, setIsFullscreen] = useState<boolean>(false) // Stores The Information If The Video Is In The Fullscreen Mode
+    const [are_fullscreen_controls_visible, setAreFullscreenControlsVisible] = useState<boolean>(true) // Stores The Information If The Fullscreen Controls Are Visible
 
-    const start_time = useRef<number>(0) // Stores The Start Time Of The Video
-    const total_watch_time = useRef<number>(0) // Stores The Total Watch Time Of The Video
+    const start_time:RefObject<number> = useRef<number>(0) // Stores The Start Time Of The Video
+    const total_watch_time:RefObject<number> = useRef<number>(0) // Stores The Total Watch Time Of The Video
 
     // Function For Get The Video URL
     const getVideoURL = (quality:number):string => {
-        const base_url:string = `${API_URL}/stream-video/${one_post.user.id}/${one_post_media.id}` // API Route: Checks The Login Token, So Videos Of Private Posts Play Too (The Website Route Needs A Website Session)
+        const base_url:string = `${API_URL}/stream-video/${one_post.user.id}/${one_post_media.id}` // Gets The Base URL
         
         switch(quality) {
             case 1080: return `${base_url}/v2_index.m3u8` // Gets The URL For 1080p Quality
             case 720: return `${base_url}/v1_index.m3u8` // Gets The URL For 720p Quality
             case 480: return `${base_url}/v0_index.m3u8` // Gets The URL For 480p Quality
-            default: return `${base_url}/index.m3u8` // Gets The URL For Auto Quality (Master Playlist)
+            default: return `${base_url}/index.m3u8` // Gets The URL For Auto Quality
         }
     }
 
-    const [has_load_error, setHasLoadError] = useState<boolean>(false) // Stores The Information If The Stream Failed To Load
-    const [retry_count, setRetryCount] = useState<number>(0) // Stores The Retry Count (A New URL On Retry Makes Every Player Load The Stream Again)
+    const [has_load_error, setHasLoadError] = useState<boolean>(false) // Stores The Information If The Stream Has Failed To Load
+    const [retry_count, setRetryCount] = useState<number>(0) // Stores The Retry Count
 
-    const [user_token, setUserToken] = useState<string|null|undefined>(undefined) // Stores The User Token (Undefined While Loading, The Stream Waits For It)
+    const [user_token, setUserToken] = useState<string|null|undefined>(undefined) // Stores The User Token
 
-    // Initializes The Token For The Stream Requests (Changes With The Logged In User)
+    // Initializes The Token For The Stream Requests
     useEffect(() => {
         let is_active:boolean = true // Checks If It Is Active
-        getAccessToken().then((token:string|null) => { if(is_active) setUserToken(token) })
+        getAccessToken().then((token:string|null) => { if(is_active) setUserToken(token) }) // Gets The Access Token
         return () => { is_active = false }
     }, [logged_in_user?.id])
 
-    // Stores The Video Source (With The Token, So The Server Can Check The Viewer's Access)
-    const video_source = useMemo(
+    // Gets The Video Source
+    const video_source:{
+        uri:string,
+
+        headers:{
+            Authorization: string
+        }|undefined
+    }|null = useMemo(
         () => user_token === undefined ? null : {
             uri: getVideoURL(active_quality) + (retry_count > 0 ? `?retry=${retry_count}` : ""),
-            headers: user_token ? { Authorization: `Bearer ${user_token}` } : undefined,
+            headers: user_token ? { Authorization: `Bearer ${user_token}` } : undefined
         },
+
         [one_post.user.id, one_post_media.id, active_quality, retry_count, user_token]
     )
 
-    // Creates The Video Player
-    const video_player:VideoPlayer = useVideoPlayer(needs_hls_library ? null : video_source, (player) => { // Browsers Without Native HLS Get The Source From hls.js Instead
+    // Creates The Video Player (Browsers Without Native HLS Get The Source From hls.js Instead)
+    const video_player:VideoPlayer = useVideoPlayer(needs_hls_library ? null : video_source, (player:VideoPlayer) => { 
         player.playbackRate = video_speed
         player.loop = true
         player.muted = is_muted
         player.staysActiveInBackground = false
 
-        normal_video.current = player // Sets The Current Video
+        normal_video.current = player // Sets The Normal Video
         
         if(saved_position.current > 0) {
-            player.currentTime = saved_position.current / 1000
-            saved_position.current = 0
+            player.currentTime = saved_position.current / 1000 // Sets The Video Current Time
+            saved_position.current = 0 // Sets The Saved Video Position
         }
     })
 
-    useHlsSource(video_player, video_source?.uri ?? null, user_token ?? null) // Web: Plays The .m3u8 Stream Where The Browser Can't And Keeps The Position Between The Post And Fullscreen
+    useHlsSource(video_player, video_source?.uri ?? null, user_token ?? null) // Uses HLS Source
 
     // Initializes The Play Of The Video
     useEffect(() => {
@@ -175,12 +182,12 @@ export const DynamicVideo = ({
         else video_player.pause() // Pauses The Video
     }, [playing_video])
 
-    // Initializes The Video Update (timeupdate Event Listener)
+    // Initializes The Video Update (timeupdate)
     useEffect(() => {
         let interval:ReturnType<typeof setInterval>|null = null // Stores The Interval
 
         if(playing_video === one_post_media.id) {
-            // Updates The Interval Every 100 MS
+            // Sets The 100 MS Interval 
             interval = setInterval(() => {
                 if(video_player) {
                     const current_time:number = video_player.currentTime * 1000 // Gets The Current Time
@@ -199,33 +206,34 @@ export const DynamicVideo = ({
         } 
         
         else {
-            if(interval) clearInterval(interval) // Deletes The Interval
+            if(interval) clearInterval(interval) // Clears The Interval
         }
 
         return () => {
-            if(interval) clearInterval(interval) // Deletes The Interval
+            if(interval) clearInterval(interval) // Clears The Interval
         }
     }, [playing_video, video_player, duration])
     
     // Initializes The Error State (Missing Stream, Network Failure, Unsupported Format)
     useEventListener(video_player, "statusChange", ({ status }:{ status:string }) => {
-        setHasLoadError(status === "error") // Sets The Load Error State
+        setHasLoadError(status === "error") // Sets The Information That The Stream Has Failed To Load
     })
 
     // Function For Load The Stream Again After An Error
     const retryVideo = ():void => {
-        setHasLoadError(false) // Sets The Load Error State
+        setHasLoadError(false) // Sets The Information That The Stream Hasn't Failed To Load
         setRetryCount((previous:number) => previous + 1) // Sets The Retry Count
     }
 
-    // Error Overlay (Shown Over The Post Video And In Fullscreen)
-    const error_overlay = has_load_error ? (
+    // Error Overlay
+    const error_overlay:JSX.Element|null = has_load_error ? (
         <View style = {styles.load_error}>
             <FontAwesome6
                 name = "triangle-exclamation"
                 size = {26}
                 color = {LIGHT_BLUE_COLOR}
             />
+
             <Text style = {styles.load_error_text}>{t("Video sa nepodarilo načítať.")}</Text>
 
             <Pressable
@@ -264,7 +272,7 @@ export const DynamicVideo = ({
         }
     }, [thumbnail_url])
 
-    const [synced_data_saving_mode, setSyncedDataSavingMode] = useState<boolean>(data_saving_mode) // Stores The Last Data Saving Mode
+    const [synced_data_saving_mode, setSyncedDataSavingMode] = useState<boolean>(data_saving_mode) // Stores The Synced Data Saving Mode
 
     // Updates The Quality When The Data Saving Mode Changes
     if(synced_data_saving_mode !== data_saving_mode) {
@@ -276,7 +284,7 @@ export const DynamicVideo = ({
     useEffect(() => {
         if(!is_fullscreen || !are_fullscreen_controls_visible || is_scrubber_dragged || is_settings_open) return
         const timeout:ReturnType<typeof setTimeout> = setTimeout(() => setAreFullscreenControlsVisible(false), 4000) // Gets The Timeout
-        return () => clearTimeout(timeout)
+        return () => clearTimeout(timeout) // Clears The Timeout
     }, [is_fullscreen, are_fullscreen_controls_visible, is_scrubber_dragged, is_settings_open])
 
     // Initializes The Return To Portrait When The Post Leaves The Screen While In Fullscreen
@@ -287,7 +295,7 @@ export const DynamicVideo = ({
 
     // Function For Initialize (Download) The Video
     const initializeVideo = ():void => {
-        onSetIsVideoInitialized(true) // Sets The Information If The Video Is Initialized
+        onSetIsVideoInitialized(true) // Sets The Information That The Video Is Initialized
         playPauseVideo(one_post_media.id) // Plays The Video
         onShowControls(true) // Sets The Information That The Custom Video Controls Are Visible
         startControlsTimer() // Starts The Controls Timer
@@ -336,7 +344,7 @@ export const DynamicVideo = ({
 
         if(current_video) {
             const current_time:number = current_video.currentTime // Gets The Current Video Time Position
-            const max_duration:number = current_video.duration || (duration / 1000) // Gets The Max Duration
+            const max_duration:number = current_video.duration || (duration / 1000) // Gets The Maximum Duration
             const new_time:number = Math.min(max_duration, current_time + step) // Gets The New Video Time
             
             current_video.currentTime = new_time // Sets The New Current Video Time Position
@@ -375,12 +383,12 @@ export const DynamicVideo = ({
 
             if(value === 0 && !is_muted) {
                 current_video.muted = true // Mutes The Video
-                setIsMuted(true) // Sets The Information If The Video Is Muted
+                setIsMuted(true) // Sets The Information That The Video Is Muted
             } 
             
             else if(value > 0 && is_muted) {
                 current_video.muted = false // Unmutes The Video
-                setIsMuted(false) // Sets The Information If The Video Is Muted
+                setIsMuted(false) // Sets The Information That The Video Isn't Muted
             }
         }
     }
@@ -388,16 +396,16 @@ export const DynamicVideo = ({
     // Function For Show The Video Settings
     const showVideoSettings = ():void => {
         setVideoSettingsSheet("main") // Sets The Video Settings Sheet
-        setIsSettingsOpen(true) // Shows The Video Settings (Inside The Fullscreen View When It Is Open)
+        setIsSettingsOpen(true) // Sets The Information That The Video Settings Are Open
     }
 
-    // Function For Close The Video Settings
+    // Function For Hide The Video Settings
     const hideVideoSettings = ():void => {
-        setIsSettingsOpen(false) // Hides The Video Settings (The View Resets On The Next Open, So It Doesn't Jump While Closing)
+        setIsSettingsOpen(false) // Sets The Information That The Video Settings Aren't Open
     }
 
     // Function For Change The Video Quality
-    const changeVideoQuality = (quality: number) => {
+    const changeVideoQuality = (quality:number) => {
         const current_video:VideoPlayer|null = getCurrentVideo() // Gets The Current Video (Normal / Fullscreen)
 
         if(current_video) {
@@ -429,11 +437,11 @@ export const DynamicVideo = ({
 
     // Function For Toggle The Video Fullscreen
     const toggleVideoFullscreen = ():void => {
-        const next_is_fullscreen:boolean = !is_fullscreen // Gets The Next Is Fullscreen
-        setIsFullscreen(next_is_fullscreen) // Sets The Fullscreen State
-        setAreFullscreenControlsVisible(true) // Fullscreen Always Opens With The Controls Shown
-        setIsSettingsOpen(false) // The Same Player Moves Between The Post And The Fullscreen View, So The Position Stays
-        lockOrientation(next_is_fullscreen && aspect_ratio > 1) // Landscape Videos Rotate The Screen
+        const next_is_fullscreen:boolean = !is_fullscreen // Checks If The Next Is Fullscreen
+        setIsFullscreen(next_is_fullscreen) // Sets The Information That The Video Is In The Fullscreen Mode
+        setAreFullscreenControlsVisible(true) // Sets The Information That The Fullscreen Controls Are Visible
+        setIsSettingsOpen(false) // Sets The Information That The Video Settings Aren't Open
+        lockOrientation(next_is_fullscreen && aspect_ratio > 1) // Locks The Screen To Landscape Or Back To Portrait
     }
 
     // Function For Handle The Tap On The Video
@@ -449,7 +457,7 @@ export const DynamicVideo = ({
         }
     }
 
-    const startControlsTimer = onStartControlsTimer // Hides The Controls After 5 Seconds
+    const startControlsTimer = onStartControlsTimer // Function For Start The Controls Timer (Hides The Controls After 5 Seconds)
 
     // Initializes The Cleanup Of The Controls Timer On Unmount
     useEffect(() => {
@@ -458,7 +466,7 @@ export const DynamicVideo = ({
         }
     }, [])
 
-    // Function For Initialize Record Video Watch Time
+    // Function For Initialize The Record Video Watch Time
     const initializeRecordVideoWatchTime = ():void => {
         if(start_time.current === 0) return
     
@@ -473,21 +481,21 @@ export const DynamicVideo = ({
         }
     }
     
-    // Function For Record The Video Watch Time (Only For Logged In Users, Failures Are Silent Because It's Background Analytics)
+    // Function For Record The Video Watch Time
     const recordVideoWatchTime = async (post_media_id:number, watch_time:number):Promise<void> => {
         if(!logged_in_user) return
 
         const updated_video_watch_time_response:ApiResult<ApiEnvelope> = await apiPost("update-video-watch-time/", { post_media_id, watch_time }) // Sends The Request To The Update Video Watch Time API
-        if(!updated_video_watch_time_response.ok && __DEV__) console.warn(t("Pri zaznamenávaní času pozerania videa došlo k chybe."), updated_video_watch_time_response.error.message) // Shows The Warning In Development
+        if(!updated_video_watch_time_response.ok && __DEV__) console.warn(t("Pri zaznamenávaní času pozerania videa došlo k chybe."), updated_video_watch_time_response.error.message)
     }
 
-    // Initializes Record Of Video Watch Time
+    // Initializes The Record Of The Video Watch Time
     useEffect(() => {
         if(playing_video) start_time.current = Date.now() // Sets The Start Time
-        else initializeRecordVideoWatchTime() // Initializes Record Of Video Watch Time
+        else initializeRecordVideoWatchTime() // Initializes The Record Of Video Watch Time
     
         return () => {
-            initializeRecordVideoWatchTime() // Initializes Record Of Video Watch Time
+            initializeRecordVideoWatchTime() // Initializes The Record Of Video Watch Time
         }
     }, [playing_video])
 
@@ -497,7 +505,7 @@ export const DynamicVideo = ({
         const app_state_subscription:NativeEventSubscription = AppState.addEventListener("change", (nextAppState:AppStateStatus) => {
             // When App Is On Background
             if(nextAppState.match(/inactive|background/)) {
-                initializeRecordVideoWatchTime() // Initializes Record Of Video Watch Time
+                initializeRecordVideoWatchTime() // Initializes The Record Of Video Watch Time
             } 
             
             // When App Is On Screen
@@ -511,33 +519,35 @@ export const DynamicVideo = ({
         }
     }, [playing_video])
 
-    // Gets The Qualities
+    // Defines The Qualities
     const QUALITIES:{ value:number, label:string }[] = [
         { value: -1, label: "auto" },
         { value: 1080, label: "1080p" },
         { value: 720, label: "720p" },
-        { value: 480, label: `480p (${t("šetrenie dát")})` },
+        { value: 480, label: `480p (${t("šetrenie dát")})` }
     ]
 
-    // Gets The Speeds
+    // Defines The Speeds
     const SPEEDS:{ value:number, label:string }[] = [
         { value: 2, label: "2×" },
         { value: 1.5, label: "1,5×" },
         { value: 1, label: t("Normálna") },
-        { value: 0.5, label: "0,5×" },
+        { value: 0.5, label: "0,5×" }
     ]
 
     const active_quality_label:string = active_quality === 480 ? "480p" : QUALITIES.find((quality) => quality.value === active_quality)?.label ?? "auto" // Gets The Active Quality Label
     const video_speed_label:string = SPEEDS.find((speed) => speed.value === video_speed)?.label ?? `${String(video_speed).replace(".", ",")}×` // Gets The Video Speed Label
 
-    // Video Settings Sheet (Rendered Inside The Fullscreen View While It Is Open, The Sheet Would Open Behind It Otherwise)
-    const settings_sheet = (
+    // Gets The Video Settings Sheet
+    const settings_sheet:JSX.Element = (
         <Sheet
             visible = {is_settings_open}
+
             onClose = {() => {
                 if(video_settings_sheet !== "main") setVideoSettingsSheet("main") // Back Goes To The Main View First
                 else hideVideoSettings()
             }}
+
             title = {video_settings_sheet === "quality" ? t("Kvalita") : video_settings_sheet === "speed" ? t("Rýchlosť") : t("Nastavenia videa")}
             supported_orientations = {["portrait", "landscape-left", "landscape-right"]}
         >
@@ -549,7 +559,9 @@ export const DynamicVideo = ({
                         value = {active_quality_label}
                         onPress = {() => setVideoSettingsSheet("quality")}
                     />
+
                     <Divider inset = {spacing.md} />
+
                     <MenuRow
                         icon = "gauge-high"
                         label = {t("Rýchlosť")}
@@ -589,294 +601,241 @@ export const DynamicVideo = ({
 
     return (
         <>
-        <Pressable 
-            className = "video_container" 
-            onPress = {handleTapVideo}
-            style = {styles.video_container}
-        >
-            {show_controls && is_video_initialized && (
-                <>
-                    <View className = "play_pause_indicator hidden" style = {styles.play_pause_indicator}>
-                        <Icon
-                            icon_name = {playing_video !== one_post_media.id ? "pause" : "play"}
-                            accessibility_label = {playing_video === one_post_media.id ? t("Pozastaviť") : t("Prehrať")}
-                            onPress = {() => playPauseVideo(one_post_media.id)}
-                            size = {40}
-                            style = {playing_video === one_post_media.id ? { marginLeft: 8 } : { marginLeft: 0 }}
-                            pressed_color = {LIGHT_BLUE_COLOR}
-                            color = {LIGHT_BLUE_COLOR}
-                        />
-                    </View>
-
-                    <View className = "step_back_indicator hidden" style = {styles.step_back_indicator}>
-                        <Icon
-                            icon_name = "angle-left"
-                            accessibility_label = {t("Späť o 5 sekúnd")}
-                            onPress = {() => stepBack(5)}
-                            size = {40}
-                            pressed_color = {LIGHT_BLUE_COLOR}
-                            color = {LIGHT_BLUE_COLOR}
-                            // style={{ transition: opacity 0.5s ease, transform 0.2s ease-out; }}
-                        />
-
-                        <Text 
-                            style = {{ 
-                                color: SECONDARY_COLOR, 
-                                fontSize: 25,
-                            }}
-
-                            // transition: opacity 0.3s ease, transform 0.3s ease-out
-                        >
-                            -5
-                        </Text>
-                    </View>
-
-                    <View className = "step_further_indicator hidden" style = {styles.step_further_indicator}>
-                        <Text 
-                            style = {{ 
-                                color: SECONDARY_COLOR, 
-                                fontSize: 25,
-                            }}
-
-                            // transition: opacity 0.3s ease, transform 0.3s ease-out
-                        >
-                            +5
-                        </Text>
-
-                        <Icon
-                            icon_name = "angle-right"
-                            accessibility_label = {t("Dopredu o 5 sekúnd")}
-                            onPress = {() => stepFurther(5)}
-                            size = {40}
-                            pressed_color = {LIGHT_BLUE_COLOR}
-                            color = {LIGHT_BLUE_COLOR}
-                            // style={{ transition: opacity 0.5s ease, transform 0.2s ease-out; }}
-                        />
-                    </View>
-                </>
-            )}
-
-            <View 
-                style = {{ 
-                    width: "100%", 
-                    aspectRatio: aspect_ratio, 
-                    backgroundColor: MAIN_COLOR, 
-                }}
+            <Pressable 
+                className = "video_container" 
+                onPress = {handleTapVideo}
+                style = {styles.video_container}
             >
-                {!is_video_initialized ? (
-                    <View style = {StyleSheet.absoluteFill}>
-                        <Image 
-                            source = {{ uri: thumbnail_url }} 
-                            style = {StyleSheet.absoluteFill} 
-                            resizeMode = "cover"
-                        />
-
-                        <View style = {styles.play_pause_indicator}>
+                {show_controls && is_video_initialized && (
+                    <>
+                        <View className = "play_pause_indicator hidden" style = {styles.play_pause_indicator}>
                             <Icon
-                                icon_name = "download"
-                                accessibility_label = {t("Načítať video")}
-                                onPress = {initializeVideo}
-                                size = {30}
+                                icon_name = {playing_video !== one_post_media.id ? "pause" : "play"}
+                                accessibility_label = {playing_video === one_post_media.id ? t("Pozastaviť") : t("Prehrať")}
+                                onPress = {() => playPauseVideo(one_post_media.id)}
+                                size = {40}
+                                style = {playing_video === one_post_media.id ? { marginLeft: 8 } : { marginLeft: 0 }}
                                 pressed_color = {LIGHT_BLUE_COLOR}
                                 color = {LIGHT_BLUE_COLOR}
                             />
                         </View>
-                    </View>
-                ) : (
-                    !is_fullscreen && (
-                        // <Video
-                        //     ref={normal_video}
-                        //     className="video"
-                        //     source={video_source}
-    
-                        //     // @ts-ignore
-                        //     initialStatus={{
-                        //         positionMillis: saved_position.current,
-                        //         shouldPlay: playing_video === one_post_media.id,
-                        //     }}
-                            
-                        //     // @ts-ignore
-                        //     selectedVideoTrack={{
-                        //         type: active_quality === -1 ? "auto" : "resolution",
-                        //         value: active_quality === -1 ? undefined : active_quality
-                        //     }}
-    
-                        //     rate={video_speed} 
-                        //     shouldCorrectPitch={true}
-                        //     shouldPlay={playing_video === one_post_media.id}
-                        //     useNativeControls={false}
-                        //     isLooping={true}
-                        //     isMuted={is_muted}
-                        //     resizeMode={ResizeMode.CONTAIN} 
-                        //     style={{ width: "100%", height: "100%" }}
-                        //     videoStyle={{ width: "100%", height: "100%" }}
-    
-                        //     // onLoad={async () => {
-                        //     //     if(normal_video.current && saved_position.current > 0) {
-                        //     //         await normal_video.current.setPositionAsync(saved_position.current) // Jumps Back To The Watched Part
-                        //     //         // await normal_video.current.playAsync() // Plays The Video Again
-                        //     //         saved_position.current = 0 // Removes The Saved Video Position
-                        //     //     }
-                        //     // }}
-                            
-                        //     onPlaybackStatusUpdate={(status) => {
-                        //         if(status.isLoaded) {
-                        //             setElapsedTime(status.positionMillis) // Sets The Elapsed Time
-                        //             setVolume(status.volume) // Sets The Volume
-    
-                        //             if(status.durationMillis) {
-                        //                 setDuration(status.durationMillis) // Sets The Duration
-                        //                 onVideoDurationLoad(status.durationMillis) // Sets The Duration
-                        //             }
-    
-                        //             if(status.playableDurationMillis) setBufferedTime(status.playableDurationMillis) // Sets The Buffered Time
-                        //         }
-                        //     }}
-                        // />
 
-                        <>
-                            <VideoView
-                                player = {video_player}
-                                nativeControls = {false}
-                                style = {{ width: "100%", height: "100%" }}
+                        <View className = "step_back_indicator hidden" style = {styles.step_back_indicator}>
+                            <Icon
+                                icon_name = "angle-left"
+                                accessibility_label = {t("Späť o 5 sekúnd")}
+                                onPress = {() => stepBack(5)}
+                                size = {40}
+                                pressed_color = {LIGHT_BLUE_COLOR}
+                                color = {LIGHT_BLUE_COLOR}
+                            />
+
+                            <Text 
+                                style = {{ 
+                                    color: SECONDARY_COLOR, 
+                                    fontSize: 25,
+                                }}
+                            >
+                                -5
+                            </Text>
+                        </View>
+
+                        <View className = "step_further_indicator hidden" style = {styles.step_further_indicator}>
+                            <Text 
+                                style = {{ 
+                                    color: SECONDARY_COLOR, 
+                                    fontSize: 25,
+                                }}
+                            >
+                                +5
+                            </Text>
+
+                            <Icon
+                                icon_name = "angle-right"
+                                accessibility_label = {t("Dopredu o 5 sekúnd")}
+                                onPress = {() => stepFurther(5)}
+                                size = {40}
+                                pressed_color = {LIGHT_BLUE_COLOR}
+                                color = {LIGHT_BLUE_COLOR}
+                            />
+                        </View>
+                    </>
+                )}
+
+                <View 
+                    style = {{ 
+                        width: "100%", 
+                        aspectRatio: aspect_ratio, 
+                        backgroundColor: MAIN_COLOR, 
+                    }}
+                >
+                    {!is_video_initialized ? (
+                        <View style = {StyleSheet.absoluteFill}>
+                            <Image 
+                                source = {{ uri: thumbnail_url }} 
+                                style = {StyleSheet.absoluteFill} 
+                                resizeMode = "cover"
+                            />
+
+                            <View style = {styles.play_pause_indicator}>
+                                <Icon
+                                    icon_name = "download"
+                                    accessibility_label = {t("Načítať video")}
+                                    onPress = {initializeVideo}
+                                    size = {30}
+                                    pressed_color = {LIGHT_BLUE_COLOR}
+                                    color = {LIGHT_BLUE_COLOR}
+                                />
+                            </View>
+                        </View>
+                    ) : (
+                        !is_fullscreen && (
+                            <>
+                                <VideoView
+                                    player = {video_player}
+                                    nativeControls = {false}
+                                    
+                                    style = {{ 
+                                        width: "100%", 
+                                        height: "100%",
+                                    }}
+                                />
+
+                                {error_overlay}
+                            </>
+                        )
+                    )}
+
+                    <Modal
+                        visible = {is_fullscreen}
+                        animationType = "fade"
+                        supportedOrientations = {["portrait", "landscape-left", "landscape-right"]}
+                        statusBarTranslucent
+                        navigationBarTranslucent
+                        onRequestClose = {toggleVideoFullscreen}
+                    >
+                        <View style = {styles.fullscreen}>
+                            {is_fullscreen && (
+                                <VideoView
+                                    player = {video_player}
+                                    nativeControls = {false}
+                                    contentFit = "contain"
+                                    style = {StyleSheet.absoluteFill}
+                                />
+                            )}
+
+                            <Pressable
+                                style = {StyleSheet.absoluteFill}
+                                onPress = {() => setAreFullscreenControlsVisible((previous:boolean) => !previous)}
+                                accessibilityLabel = {are_fullscreen_controls_visible ? t("Skryť ovládanie") : t("Zobraziť ovládanie")}
                             />
 
                             {error_overlay}
-                        </>
-                    )
+
+                            {are_fullscreen_controls_visible && (
+                                <View
+                                    pointerEvents = "box-none"
+                                    style = {[styles.fullscreen_controls, {
+                                        left: Math.max(insets.left, is_landscape ? 16 : 0),
+                                        right: Math.max(insets.right, is_landscape ? 16 : 0),
+                                        bottom: Math.max(insets.bottom, 12),
+                                    }]}
+                                >
+                                    <CustomVideoControls 
+                                        one_post_media = {one_post_media}
+                                        onPlayPauseVideo = {() => playPauseVideo(one_post_media.id)}
+                                        playing_video = {playing_video}
+                                        onStepBack = {(step:number) => stepBack(step)}
+                                        onStepFurther = {(step:number) => stepFurther(step)}
+                                        is_muted = {is_muted}
+                                        volume = {volume}
+                                        elapsed_time = {elapsed_time}
+                                        duration = {duration}
+                                        buffered_time = {buffered_time}
+                                        onChangeVideoVolume = {(value:number) => changeVideoVolume(value)}
+                                        onMuteUnmuteVideo = {muteUnmuteVideo}
+                                        onShowVideoSettings = {showVideoSettings}
+                                        is_fullscreen = {is_fullscreen}
+                                        onToggleVideoFullscreen = {toggleVideoFullscreen}
+                                        onSetScrubberWidth = {(scrubber_width:number) => onSetScrubberWidth(scrubber_width)}
+                                        getCurrentVideo = {getCurrentVideo}
+                                        onStartControlsTimer = {startControlsTimer}
+                                        onStopControlsTimer = {onStopControlsTimer}
+                                        onIsScrubberDragged = {onIsScrubberDragged}
+                                        is_scrubber_dragged = {is_scrubber_dragged}
+                                        onVttVideoScrubberPreviewUpdate = {onVttVideoScrubberPreviewUpdate}
+                                        onVttVideoScrubberPreviewImageUpdate = {onVttVideoScrubberPreviewImageUpdate}
+                                        onScrubberPositionUpdate = {(scrubber_position:number) => onScrubberPositionUpdate(scrubber_position)}
+                                        scrubber_position = {scrubber_position}
+                                        onElapsedTimeUpdate = {(elapsed_time:number) => setElapsedTime(elapsed_time)}
+                                    />
+
+                                    {!!video_scrubber_preview && is_scrubber_dragged && (
+                                        <VideoScrubberPreview
+                                            video_scrubber_preview = {video_scrubber_preview}
+                                            video_scrubber_preview_image = {video_scrubber_preview_image}
+                                            scrubber_position = {scrubber_position}
+                                            scrubber_width = {scrubber_width}
+                                            bottom = {BIG_BORDER_RADIUS / 2 + 5}
+                                        />
+                                    )}
+                                </View>
+                            )}
+
+                            {is_fullscreen && settings_sheet}
+                        </View>
+                    </Modal>
+                </View>
+
+                {show_controls && (
+                    <CustomVideoControls 
+                        one_post_media = {one_post_media}
+                        onPlayPauseVideo = {is_video_initialized ? () => playPauseVideo(one_post_media.id) : initializeVideo}
+                        playing_video = {playing_video}
+                        onStepBack = {(step:number) => stepBack(step)}
+                        onStepFurther = {(step:number) => stepFurther(step)}
+                        is_muted = {is_muted}
+                        volume = {volume}
+                        elapsed_time = {elapsed_time}
+                        duration = {duration}
+                        buffered_time = {buffered_time}
+                        onChangeVideoVolume = {(value:number) => changeVideoVolume(value)}
+                        onMuteUnmuteVideo = {muteUnmuteVideo}
+                        onShowVideoSettings = {showVideoSettings}
+                        is_fullscreen = {is_fullscreen}
+                        onToggleVideoFullscreen = {toggleVideoFullscreen}
+                        onSetScrubberWidth = {(scrubber_width:number) => onSetScrubberWidth(scrubber_width)}
+                        getCurrentVideo = {getCurrentVideo}
+                        onStartControlsTimer = {startControlsTimer}
+                        onStopControlsTimer = {onStopControlsTimer}
+                        onIsScrubberDragged = {onIsScrubberDragged}
+                        is_scrubber_dragged = {is_scrubber_dragged}
+                        onVttVideoScrubberPreviewUpdate = {onVttVideoScrubberPreviewUpdate}
+                        onVttVideoScrubberPreviewImageUpdate = {onVttVideoScrubberPreviewImageUpdate}
+                        onScrubberPositionUpdate = {(scrubber_position:number) => onScrubberPositionUpdate(scrubber_position)}
+                        scrubber_position = {scrubber_position}
+                        onElapsedTimeUpdate = {(elapsed_time:number) => setElapsedTime(elapsed_time)}
+                    />
                 )}
 
-                <Modal
-                    visible = {is_fullscreen}
-                    animationType = "fade"
-                    supportedOrientations = {["portrait", "landscape-left", "landscape-right"]}
-                    statusBarTranslucent
-                    navigationBarTranslucent
-                    onRequestClose = {toggleVideoFullscreen} // Android Back Button Leaves Fullscreen
-                >
-                    <View style = {styles.fullscreen}>
-                        {is_fullscreen && (
-                            <VideoView
-                                player = {video_player}
-                                nativeControls = {false}
-                                contentFit = "contain"
-                                style = {StyleSheet.absoluteFill}
-                            />
-                        )}
+                {show_controls && !is_fullscreen && !!video_scrubber_preview && is_scrubber_dragged && (
+                    <VideoScrubberPreview
+                        video_scrubber_preview = {video_scrubber_preview}
+                        video_scrubber_preview_image = {video_scrubber_preview_image}
+                        scrubber_position = {scrubber_position}
+                        scrubber_width = {scrubber_width}
+                        bottom = {BIG_BORDER_RADIUS / 2 + 5}
+                    />
+                )}
 
-                        <Pressable
-                            style = {StyleSheet.absoluteFill}
-                            onPress = {() => setAreFullscreenControlsVisible((previous:boolean) => !previous)}
-                            accessibilityLabel = {are_fullscreen_controls_visible ? t("Skryť ovládanie") : t("Zobraziť ovládanie")}
-                        />
+            </Pressable>
 
-                        {error_overlay}
-
-                        {are_fullscreen_controls_visible && (
-                            <View
-                                pointerEvents = "box-none"
-                                style = {[styles.fullscreen_controls, {
-                                    left: Math.max(insets.left, is_landscape ? 16 : 0),
-                                    right: Math.max(insets.right, is_landscape ? 16 : 0),
-                                    bottom: Math.max(insets.bottom, 12),
-                                }]}
-                            >
-<CustomVideoControls 
-                                    one_post_media = {one_post_media}
-                                    onPlayPauseVideo = {() => playPauseVideo(one_post_media.id)}
-                                    playing_video = {playing_video}
-                                    onStepBack = {(step:number) => stepBack(step)}
-                                    onStepFurther = {(step:number) => stepFurther(step)}
-                                    is_muted = {is_muted}
-                                    volume = {volume}
-                                    elapsed_time = {elapsed_time}
-                                    duration = {duration}
-                                    buffered_time = {buffered_time}
-                                    onChangeVideoVolume = {(value:number) => changeVideoVolume(value)}
-                                    onMuteUnmuteVideo = {muteUnmuteVideo}
-                                    onShowVideoSettings = {showVideoSettings}
-                                    is_fullscreen = {is_fullscreen}
-                                    onToggleVideoFullscreen = {toggleVideoFullscreen}
-                                    onSetScrubberWidth = {(scrubber_width:number) => onSetScrubberWidth(scrubber_width)}
-                                    getCurrentVideo = {getCurrentVideo}
-                                    onStartControlsTimer = {startControlsTimer}
-                                    onStopControlsTimer = {onStopControlsTimer}
-                                    onIsScrubberDragged = {onIsScrubberDragged}
-                                    is_scrubber_dragged = {is_scrubber_dragged}
-                                    onVttVideoScrubberPreviewUpdate = {onVttVideoScrubberPreviewUpdate}
-                                    onVttVideoScrubberPreviewImageUpdate = {onVttVideoScrubberPreviewImageUpdate}
-                                    onScrubberPositionUpdate = {(scrubber_position:number) => onScrubberPositionUpdate(scrubber_position)}
-                                    scrubber_position = {scrubber_position}
-                                    onElapsedTimeUpdate = {(elapsed_time:number) => setElapsedTime(elapsed_time)}
-                                />
-
-                                {!!video_scrubber_preview && is_scrubber_dragged && (
-                                    <VideoScrubberPreview
-                                        video_scrubber_preview = {video_scrubber_preview}
-                                        video_scrubber_preview_image = {video_scrubber_preview_image}
-                                        scrubber_position = {scrubber_position}
-                                        scrubber_width = {scrubber_width}
-                                        bottom = {BIG_BORDER_RADIUS / 2 + 5}
-                                    />
-                                )}
-                            </View>
-                        )}
-
-                        {is_fullscreen && settings_sheet}
-                    </View>
-                </Modal>
-            </View>
-
-            {show_controls && (
-                <CustomVideoControls 
-                    one_post_media = {one_post_media}
-                    onPlayPauseVideo = {is_video_initialized ? () => playPauseVideo(one_post_media.id) : initializeVideo}
-                    playing_video = {playing_video}
-                    onStepBack = {(step:number) => stepBack(step)}
-                    onStepFurther = {(step:number) => stepFurther(step)}
-                    is_muted = {is_muted}
-                    volume = {volume}
-                    elapsed_time = {elapsed_time}
-                    duration = {duration}
-                    buffered_time = {buffered_time}
-                    onChangeVideoVolume = {(value:number) => changeVideoVolume(value)}
-                    onMuteUnmuteVideo = {muteUnmuteVideo}
-                    onShowVideoSettings = {showVideoSettings}
-                    is_fullscreen = {is_fullscreen}
-                    onToggleVideoFullscreen = {toggleVideoFullscreen}
-                    onSetScrubberWidth = {(scrubber_width:number) => onSetScrubberWidth(scrubber_width)}
-                    getCurrentVideo = {getCurrentVideo}
-                    onStartControlsTimer = {startControlsTimer}
-                    onStopControlsTimer = {onStopControlsTimer}
-                    onIsScrubberDragged = {onIsScrubberDragged}
-                    is_scrubber_dragged = {is_scrubber_dragged}
-                    onVttVideoScrubberPreviewUpdate = {onVttVideoScrubberPreviewUpdate}
-                    onVttVideoScrubberPreviewImageUpdate = {onVttVideoScrubberPreviewImageUpdate}
-                    onScrubberPositionUpdate = {(scrubber_position:number) => onScrubberPositionUpdate(scrubber_position)}
-                    scrubber_position = {scrubber_position}
-                    onElapsedTimeUpdate = {(elapsed_time:number) => setElapsedTime(elapsed_time)}
-                />
-            )}
-
-            {/* Frame Preview While Dragging The Scrubber (The Fullscreen Player Draws Its Own) */}
-            {show_controls && !is_fullscreen && !!video_scrubber_preview && is_scrubber_dragged && (
-                <VideoScrubberPreview
-                    video_scrubber_preview = {video_scrubber_preview}
-                    video_scrubber_preview_image = {video_scrubber_preview_image}
-                    scrubber_position = {scrubber_position}
-                    scrubber_width = {scrubber_width}
-                    bottom = {BIG_BORDER_RADIUS / 2 + 5}
-                />
-            )}
-
-        </Pressable>
-
-        {!is_fullscreen && settings_sheet}
+            {!is_fullscreen && settings_sheet}
         </>
     )
 }
 
-// Function For Render One Choice Of The Video Settings (Quality / Speed)
+// Function For Render The Choice Of The Video Settings (Quality / Speed)
 function ChoiceRow({ label, is_selected, onPress }:{ label:string, is_selected:boolean, onPress:() => void }) {
     return (
         <Pressable
@@ -892,6 +851,7 @@ function ChoiceRow({ label, is_selected, onPress }:{ label:string, is_selected:b
             >
                 {label}
             </UIText>
+
             {is_selected &&
                 <UIIcon
                     name = "check"
@@ -965,19 +925,12 @@ const styles = StyleSheet.create({
 
         alignItems: "center",
         justifyContent: "center",
-
-        // pointerEvents: "none",
         opacity: 1,
         width: 50,
         height: 50,
         backgroundColor: transparentize(MAIN_COLOR, 0.8),
         borderRadius: BIG_BORDER_RADIUS,
-        // transition: opacity 0.3s ease;
         zIndex: 50,
-
-        // &.hidden {
-        //     opacity: 0;
-        // }
     },
 
     step_back_indicator: {
@@ -985,26 +938,11 @@ const styles = StyleSheet.create({
         top: "50%",
         left: 50,
         transform: [{ translateY: "-50%" }],
-        // pointerEvents: "none",
         flexDirection: "row",
         alignItems: "center",
         gap: 10,
         height: 50,
         zIndex: 50,
-
-        // &.hidden {
-        //     span {
-        //         opacity: 0;
-        //         transform: scale(1.1);
-        //     }
-        // }
-
-        // &.hidden {
-        //     .fa-angle-left {
-        //         opacity: 0;
-        //         transform: translateX(-10px);
-        //     }
-        // }
     },
 
     step_further_indicator: {
@@ -1012,26 +950,11 @@ const styles = StyleSheet.create({
         top: "50%",
         right: 50,
         transform: [{ translateY: "-50%" }],
-        // pointerEvents: "none",
         flexDirection: "row",
         alignItems: "center",
         gap: 10,
         height: 50,
         zIndex: 50,
-
-        // &.hidden {
-        //     span {
-        //         opacity: 0;
-        //         transform: scale(1.1);
-        //     }
-        // }
-
-        // &.hidden {
-        //     .fa-angle-right {
-        //         opacity: 0;
-        //         transform: translateX(10px);
-        //     }
-        // }
     },
 
     video_scrubber_preview: {

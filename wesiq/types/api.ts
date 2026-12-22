@@ -1,5 +1,3 @@
-// API Types (Every "native-api" Response Is An Envelope With "success" And "message" Plus Endpoint Specific Fields)
-
 export interface ApiEnvelope {
     success:boolean,
     message:string
@@ -16,7 +14,7 @@ export type ApiErrorKind =
 export interface ApiError {
     kind:ApiErrorKind,
     status:number|null,
-    message:string // Server Message When Available, Otherwise A Translated Fallback
+    message:string
 }
 
 export type ApiResult<T> =
@@ -25,5 +23,4 @@ export type ApiResult<T> =
 
 export type HttpMethod = "GET"|"POST"|"PUT"|"PATCH"|"DELETE"
 
-// Runtime Check Of The Response Payload
 export type ResponseGuard<T> = (value:unknown) => value is T

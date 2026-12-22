@@ -7,6 +7,7 @@ import Icon from "./Icon"
 import type { PressableStateCallbackType, StyleProp, ViewStyle } from "react-native"
 import type { IconName } from "./Icon"
 import type { ColorToken } from "@/theme"
+import type { JSX } from "react/jsx-runtime"
 
 export type ButtonVariant = "primary"|"secondary"|"outline"|"ghost"|"danger"
 export type ButtonSize = "sm"|"md"|"lg"
@@ -34,18 +35,69 @@ interface VariantStyle {
 
 // Defines The Variants
 const VARIANTS:Record<ButtonVariant, VariantStyle> = {
-    primary: { background: colors.primary_solid, background_pressed: colors.primary_solid_pressed, border: colors.transparent, content: "on_primary" },
-    secondary: { background: colors.surface_raised, background_pressed: colors.surface_pressed, border: colors.border, content: "text" },
-    outline: { background: colors.transparent, background_pressed: colors.primary_soft, border: colors.border_strong, content: "primary_text" },
-    ghost: { background: colors.transparent, background_pressed: colors.primary_soft, border: colors.transparent, content: "primary_text" },
-    danger: { background: colors.danger_soft, background_pressed: "rgba(255, 92, 106, 0.24)", border: "rgba(255, 92, 106, 0.32)", content: "danger" },
+    primary: { 
+        background: colors.primary_solid, 
+        background_pressed: colors.primary_solid_pressed, 
+        border: colors.transparent, 
+        content: "on_primary" 
+    },
+
+    secondary: { 
+        background: colors.surface_raised, 
+        background_pressed: colors.surface_pressed, 
+        border: colors.border, 
+        content: "text" 
+    },
+
+    outline: { 
+        background: colors.transparent, 
+        background_pressed: colors.primary_soft, 
+        border: colors.border_strong, 
+        content: "primary_text" 
+    },
+
+    ghost: { 
+        background: colors.transparent, 
+        background_pressed: colors.primary_soft, 
+        border: colors.transparent, 
+        content: "primary_text" 
+    },
+
+    danger: { 
+        background: colors.danger_soft, 
+        background_pressed: "rgba(255, 92, 106, 0.24)", 
+        border: "rgba(255, 92, 106, 0.32)",
+        content: "danger" 
+    }
 }
 
 // Defines The Sizes
-const SIZES:Record<ButtonSize, { height:number, padding_horizontal:number, icon_size:number, text_variant:"label"|"body_strong" }> = {
-    sm: { height: 36, padding_horizontal: spacing.md, icon_size: 13, text_variant: "label" },
-    md: { height: layout.min_touch_target + 4, padding_horizontal: spacing.xl, icon_size: 15, text_variant: "body_strong" },
-    lg: { height: 56, padding_horizontal: spacing.xxl, icon_size: 17, text_variant: "body_strong" },
+const SIZES:Record<ButtonSize, { 
+    height:number, 
+    padding_horizontal:number, 
+    icon_size:number, 
+    text_variant:"label"|"body_strong" }
+> = {
+    sm: { 
+        height: 36, 
+        padding_horizontal: spacing.md, 
+        icon_size: 13, 
+        text_variant: "label" 
+    },
+
+    md: { 
+        height: layout.min_touch_target + 4, 
+        padding_horizontal: spacing.xl, 
+        icon_size: 15, 
+        text_variant: "body_strong" 
+    },
+
+    lg: { 
+        height: 56, 
+        padding_horizontal: spacing.xxl, 
+        icon_size: 17, 
+        text_variant: "body_strong" 
+    }
 }
 
 export default function Button({
@@ -59,11 +111,19 @@ export default function Button({
     is_disabled = false,
     is_full_width = false,
     accessibility_hint,
-    style,
+    style
 }:ButtonProps) {
     const variant_style:VariantStyle = VARIANTS[variant] // Gets The Variant Style
-    const size_style = SIZES[size] // Gets The Size Style
-    const is_inactive:boolean = is_disabled || is_loading // Stores The Information If The Button Can't Be Pressed
+
+    // Gets The Size Style
+    const size_style:{
+        height:number
+        padding_horizontal:number
+        icon_size:number
+        text_variant:"label"|"body_strong"
+    } = SIZES[size] 
+
+    const is_inactive:boolean = is_disabled || is_loading // Checks If The Button Is Inactive
 
     // Function For Handle The Press
     const handlePress = ():void => {
@@ -74,11 +134,13 @@ export default function Button({
     }
 
     // Gets The Icon Element
-    const icon_element = icon ? <Icon
-        name = {icon}
-        size = {size_style.icon_size}
-        color = {variant_style.content}
-    /> : null
+    const icon_element:JSX.Element|null = icon ? (
+        <Icon
+            name = {icon}
+            size = {size_style.icon_size}
+            color = {variant_style.content}
+        />
+    ) : null
 
     return (
         <Pressable

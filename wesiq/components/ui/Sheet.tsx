@@ -1,5 +1,3 @@
-// Modal Sheet: A Bottom Sheet On Phones (Drag Down To Close) And A Centered Dialog On Tablets And Web
-
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native"
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from "react-native-gesture-handler"
@@ -13,8 +11,14 @@ import IconButton from "./IconButton"
 import ListContextReset from "./ListContextReset"
 import { SheetScrollContext } from "./SheetScroll"
 
-import type { ReactNode } from "react"
-import type { HostInstance, LayoutChangeEvent, ModalProps, NativeScrollEvent, NativeSyntheticEvent, ScrollViewInstance } from "react-native"
+import type { ReactNode, RefObject } from "react"
+import type { EventSubscription, HostInstance, LayoutChangeEvent, ModalProps, NativeScrollEvent, NativeSyntheticEvent, ScrollViewInstance } from "react-native"
+import type { EdgeInsets } from "react-native-safe-area-context"
+import type { SharedValue } from "react-native-reanimated"
+import type { PanGesture } from "react-native-gesture-handler"
+import type { PanExtendedHandlerData } from "react-native-gesture-handler/lib/typescript/v3/hooks/gestures/pan/PanTypes"
+import type { GestureEndEvent, GestureEvent } from "react-native-gesture-handler/lib/typescript/v3/types"
+import type { AnimatedStyleHandle } from "react-native-reanimated/lib/typescript/hook/commonTypes"
 
 export interface SheetProps {
     visible:boolean,
@@ -22,18 +26,18 @@ export interface SheetProps {
     title:string,
     subtitle?:string,
     children:ReactNode,
-    footer?:ReactNode, // Pinned Actions Below The Content
-    header_right?:ReactNode, // Extra Header Action Next To The Close Button
-    size?:"auto"|"large", // "auto" Fits The Content (Up To 90%), "large" Always Takes 90%
-    is_scrollable?:boolean, // Wraps The Children In A ScrollView (Disable When The Children Are A FlatList)
-    is_dismissable?:boolean, // False While Saving (Blocks Backdrop / Drag / Back Button)
-    supported_orientations?:ModalProps["supportedOrientations"] // iOS: Allow Landscape When Opened Over A Landscape Screen (Fullscreen Video)
+    footer?:ReactNode,
+    header_right?:ReactNode,
+    size?:"auto"|"large",
+    is_scrollable?:boolean,
+    is_dismissable?:boolean,
+    supported_orientations?:ModalProps["supportedOrientations"]
 }
 
-const WIDE_BREAKPOINT:number = 700 // Width From Which The Sheet Is Shown As A Centered Dialog
-const DISMISS_DISTANCE:number = 120 // Drag Distance That Closes The Sheet
-const DISMISS_VELOCITY:number = 900 // Drag Velocity That Closes The Sheet
-const REVEAL_DELAY_MS:number = 120 // Waits For The Sheet To Shrink Above The Keyboard Before Measuring
+const WIDE_BREAKPOINT:number = 700 // Defines The Wide Breakpoint
+const DISMISS_DISTANCE:number = 120 // Defines The Dismiss Distance
+const DISMISS_VELOCITY:number = 900 // Defines The Dismiss Velocity
+const REVEAL_DELAY_MS:number = 120 // Defines The Reveal Delay In MS
 
 export default function Sheet({
     visible,
@@ -46,55 +50,66 @@ export default function Sheet({
     size = "auto",
     is_scrollable = true,
     is_dismissable = true,
-    supported_orientations,
+    supported_orientations
 }:SheetProps) {
     const { t } = useTranslation() // Initializes The Translations
-    const { width, height } = useWindowDimensions() // Gets The Window Size
-    const insets = useSafeAreaInsets() // Gets The Safe Area Insets
-    const is_wide:boolean = width >= WIDE_BREAKPOINT // Stores The Information If The Dialog Layout Is Used (Tablets, Desktop Web)
 
-    // Keeps The Modal Mounted Until The Close Animation Finishes (State Is Adjusted During Render, Not In An Effect)
-    const [is_mounted, setIsMounted] = useState<boolean>(visible) // Stores If It Is Mounted
-    const [previous_visible, setPreviousVisible] = useState<boolean>(visible) // Stores The Previous Visible
+    const { width, height } = useWindowDimensions() // Gets The Window Size
+    const insets:EdgeInsets = useSafeAreaInsets() // Gets The Safe Area Insets
+    const is_wide:boolean = width >= WIDE_BREAKPOINT // Cheks If The Dialog Is Wide
+
+    const [is_mounted, setIsMounted] = useState<boolean>(visible) // Stores The Information If It Is Mounted
+    const [previous_visible, setPreviousVisible] = useState<boolean>(visible) // Stores The Previous Visible State
 
     if(visible !== previous_visible) {
-        setPreviousVisible(visible) // Sets The Previous Visible
-        if(visible) setIsMounted(true)
+        setPreviousVisible(visible) // Sets The Previous Visible State
+        if(visible) setIsMounted(true) // Sets The Information That It Is Mounted
     }
 
-    const [is_keyboard_open, setIsKeyboardOpen] = useState<boolean>(false) // Stores The Information If The Keyboard Is Shown
+    const [is_keyboard_open, setIsKeyboardOpen] = useState<boolean>(false) // Stores The Information If The Keyboard Is Open
 
-    const scroll_ref = useRef<ScrollViewInstance>(null) // Scrolls The Focused Input Into View
-    const scroll_offset = useRef<number>(0) // Stores The Current Scroll Position
-    const viewport_height = useRef<number>(0) // Stores The Visible Height Of The ScrollView
-    const reveal_timeout = useRef<ReturnType<typeof setTimeout>|null>(null) // Debounces The Reveal
+    const scroll_reference:RefObject<ScrollViewInstance|null> = useRef<ScrollViewInstance>(null) // Stores The Scroll Reference
+    const scroll_offset:RefObject<number> = useRef<number>(0) // Stores The Scroll Offset
+    const viewport_height:RefObject<number> = useRef<number>(0) // Stores The Viewport Height
+    const reveal_timeout:RefObject<number|null> = useRef<ReturnType<typeof setTimeout>|null>(null) // Stores The Reveal Timeout
 
-    // Function For Scroll The Focused Input Above The Keyboard (The Keyboard Avoiding View Only Shrinks The Sheet)
+    // Function For Reveal The Focused Input
     const revealFocusedInput = useCallback((target?:HostInstance|null):void => {
-        if(Platform.OS === "web") return // Browsers Scroll Focused Inputs Into View Themselves
+        if(Platform.OS === "web") return
 
-        if(reveal_timeout.current) clearTimeout(reveal_timeout.current)
+        if(reveal_timeout.current) clearTimeout(reveal_timeout.current) // Clears The Reveal Timeout
 
+        // Sets The Reveal Timeout
         reveal_timeout.current = setTimeout(() => {
-            const input:HostInstance|null = target ?? TextInput.State.currentlyFocusedInput() ?? null // Gets The Target Or The Focused Input
-            const content = scroll_ref.current?.getInnerViewRef() // Gets The Scroll Content
+            const input:HostInstance|null = target ?? TextInput.State.currentlyFocusedInput() ?? null // Gets The Input
+            const content = scroll_reference.current?.getInnerViewRef() // Gets The Content
+
             if(!input || !content || viewport_height.current <= 0) return
 
-            // Measures The Input Inside The Scroll Content (Fails For Inputs Outside Of It, For Example In The Footer)
-            input.measureLayout(content, (_x:number, y:number, _width:number, input_height:number) => {
+            // Measures The Input Inside The Scroll Content
+            input.measureLayout(content, (
+                _x:number, 
+                y:number, 
+                _width:number, 
+                input_height:number
+            ) => {
                 const visible_top:number = scroll_offset.current // Gets The Visible Top
                 const visible_bottom:number = visible_top + viewport_height.current // Gets The Visible Bottom
                 const margin:number = spacing.lg // Gets The Margin
+                const is_too_tall:boolean = input_height + margin * 2 > viewport_height.current // Stores The Information If The View Is Too Tall (Doesn't Fit Above The Keyboard)
 
-                const is_too_tall:boolean = input_height + margin * 2 > viewport_height.current // Stores The Information If The View Doesn't Fit Above The Keyboard
+                let scroll_target:number|null = null // Stores The Scroll Target
 
-                let scroll_target:number|null = null // Gets The Scroll Target
+                if(target && is_too_tall) scroll_target = y - margin // Sets The Scroll Target
+                else if(y + input_height + margin > visible_bottom) scroll_target = y + input_height + margin - viewport_height.current // Sets The Scroll Target
+                else if(y - margin < visible_top) scroll_target = y - margin // Sets The Scroll Target
 
-                if(target && is_too_tall) scroll_target = y - margin // A Tall Target (Input With Suggestions) Is Aligned To Its Top So The Input Stays Visible
-                else if(y + input_height + margin > visible_bottom) scroll_target = y + input_height + margin - viewport_height.current // Below The Visible Area (Shows The Bottom, Where The Caret Is While Typing)
-                else if(y - margin < visible_top) scroll_target = y - margin // Above The Visible Area
-
-                if(scroll_target !== null) scroll_ref.current?.scrollTo({ y: Math.max(0, scroll_target), animated: true })
+                if(scroll_target !== null) {
+                    scroll_reference.current?.scrollTo({ 
+                        y: Math.max(0, scroll_target), 
+                        animated: true 
+                    })
+                }
             }, () => {})
         }, REVEAL_DELAY_MS)
     }, [])
@@ -102,22 +117,24 @@ export default function Sheet({
     // Initializes The Cleanup Of The Reveal Timeout
     useEffect(() => {
         return () => {
-            if(reveal_timeout.current) clearTimeout(reveal_timeout.current)
+            if(reveal_timeout.current) clearTimeout(reveal_timeout.current) // Clears The Reveal Timeout
         }
     }, [])
 
-    // Initializes The Keyboard Listeners (The Footer Drops The Home Indicator Inset While Typing)
+    // Initializes The Keyboard Listeners
     useEffect(() => {
         if(!is_mounted) return
 
-        const show_event = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow" // Gets The Show Event
-        const hide_event = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide" // Gets The Hide Event
+        const show_event:"keyboardWillShow"|"keyboardDidShow" = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow" // Gets The Show Event
+        const hide_event:"keyboardWillHide"|"keyboardDidHide" = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide" // Gets The Hide Event
+
         // Gets The Show Subscription
-        const show_subscription = Keyboard.addListener(show_event, () => {
-            setIsKeyboardOpen(true) // Sets The Keyboard Open State
-            revealFocusedInput()
+        const show_subscription:EventSubscription = Keyboard.addListener(show_event, () => {
+            setIsKeyboardOpen(true) // Sets The Information That The Keyboard Is Open
+            revealFocusedInput() // Reveals The Focused Input
         })
-        const hide_subscription = Keyboard.addListener(hide_event, () => setIsKeyboardOpen(false)) // Gets The Hide Subscription
+
+        const hide_subscription:EventSubscription = Keyboard.addListener(hide_event, () => setIsKeyboardOpen(false)) // Sets The Information That The Keyboard Isn't Open
 
         return () => {
             show_subscription.remove()
@@ -125,22 +142,43 @@ export default function Sheet({
         }
     }, [is_mounted, revealFocusedInput])
 
-    const progress = useSharedValue<number>(0) // 0 = Hidden, 1 = Shown
-    const drag_offset = useSharedValue<number>(0) // Current Drag Distance
+    const progress:SharedValue<number> = useSharedValue<number>(0) // Gets The Progress (0 = Hidden, 1 = Shown)
+    const drag_offset:SharedValue<number> = useSharedValue<number>(0) // Gets The Drag Offset
 
-    // Initializes The Open / Close Animation
+    // Initializes The Animation
     useEffect(() => {
         if(!is_mounted) return
 
         if(visible) {
             drag_offset.set(0)
-            progress.set(withTiming(1, { duration: durations.normal + 50, easing: Easing.out(Easing.cubic) }))
+
+            progress.set(
+                withTiming(
+                    1, 
+
+                    { 
+                        duration: durations.normal + 50, 
+                        easing: Easing.out(Easing.cubic) 
+                    }
+                )
+            )
         }
 
         else {
-            progress.set(withTiming(0, { duration: durations.normal, easing: Easing.in(Easing.cubic) }, (is_finished?:boolean) => {
-                if(is_finished) scheduleOnRN(setIsMounted, false)
-            }))
+            progress.set(
+                withTiming(
+                    0, 
+                    
+                    { 
+                        duration: durations.normal, 
+                        easing: Easing.in(Easing.cubic) 
+                    }, 
+                    
+                    (is_finished?:boolean) => {
+                        if(is_finished) scheduleOnRN(setIsMounted, false)
+                    }
+                )
+            )
         }
     }, [visible, is_mounted, progress, drag_offset])
 
@@ -149,38 +187,64 @@ export default function Sheet({
         if(is_dismissable) onClose()
     }
 
-    // Drag Down To Close (Only On The Handle And Header, So It Never Fights With Scrolling)
-    const pan_gesture = usePanGesture({
+    // Gets The Pan Gesture
+    const pan_gesture:PanGesture = usePanGesture({
         enabled: !is_wide && is_dismissable,
         activeOffsetY: 8,
         failOffsetX: [-20, 20],
 
-        onUpdate: (event) => {
+        onUpdate:(event:GestureEvent<PanExtendedHandlerData>) => {
             drag_offset.set(Math.max(0, event.translationY))
         },
 
-        onDeactivate: (event) => {
+        onDeactivate:(event:GestureEndEvent<PanExtendedHandlerData>) => {
             if(event.translationY > DISMISS_DISTANCE || event.velocityY > DISMISS_VELOCITY) scheduleOnRN(onClose)
-            else drag_offset.set(withSpring(0, { damping: 20, stiffness: 220 }))
-        },
+
+            else {
+                drag_offset.set(
+                    withSpring(
+                        0, 
+
+                        { 
+                            damping: 20, 
+                            stiffness: 220 
+                        }
+                    )
+                )
+            }
+        }
     })
 
     // Gets The Backdrop Style
-    const backdrop_style = useAnimatedStyle(() => ({
-        opacity: progress.get(),
+    const backdrop_style:AnimatedStyleHandle<{
+        opacity:number
+    }> = useAnimatedStyle(() => ({
+        opacity: progress.get()
     }))
 
     // Gets The Panel Style
-    const panel_style = useAnimatedStyle(() => {
+    const panel_style:AnimatedStyleHandle<{
+        opacity:number,
+
+        transform:{
+            scale:number
+        }[]
+    }|{
+        transform:{
+            translateY:number
+        }[],
+
+        opacity?:undefined
+    }> = useAnimatedStyle(() => {
         if(is_wide) {
             return {
                 opacity: progress.get(),
-                transform: [{ scale: interpolate(progress.get(), [0, 1], [0.96, 1]) }],
+                transform: [{ scale: interpolate(progress.get(), [0, 1], [0.96, 1]) }]
             }
         }
 
         return {
-            transform: [{ translateY: interpolate(progress.get(), [0, 1], [height, 0]) + drag_offset.get() }],
+            transform: [{ translateY: interpolate(progress.get(), [0, 1], [height, 0]) + drag_offset.get() }]
         }
     })
 
@@ -191,8 +255,8 @@ export default function Sheet({
     // Gets The Content
     const content:ReactNode = is_scrollable ? (
         <ScrollView
-            ref = {scroll_ref}
-            style = {size === "large" ? styles.flex : styles.scroll} // Large Sheets Keep The Footer Pinned To The Bottom
+            ref = {scroll_reference}
+            style = {size === "large" ? styles.flex : styles.scroll}
             scrollEventThrottle = {32}
 
             onScroll = {(event:NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -201,7 +265,7 @@ export default function Sheet({
 
             onLayout = {(event:LayoutChangeEvent) => {
                 viewport_height.current = event.nativeEvent.layout.height
-                if(is_keyboard_open) revealFocusedInput() // The Sheet Shrank Above The Keyboard
+                if(is_keyboard_open) revealFocusedInput() // Reveals The Focused Input
             }}
 
             contentContainerStyle = {[styles.scroll_content, size === "large" ? styles.scroll_content_large : null,!footer ? { paddingBottom: spacing.xl + (is_wide ? 0 : insets.bottom) } : null]}
@@ -214,7 +278,14 @@ export default function Sheet({
             </SheetScrollContext.Provider>
         </ScrollView>
     ) : (
-        <View style = {[styles.static_content, !footer && !is_wide ? { paddingBottom: insets.bottom } : null]}>{children}</View>
+        <View 
+            style = {[
+                styles.static_content, 
+                !footer && !is_wide ? { paddingBottom: insets.bottom } : null
+            ]}
+        >
+            {children}
+        </View>
     )
 
     return (
@@ -225,85 +296,92 @@ export default function Sheet({
             statusBarTranslucent
             navigationBarTranslucent
             supportedOrientations = {supported_orientations}
-            onRequestClose = {requestClose} // Android Back Button
+            onRequestClose = {requestClose}
         >
             <GestureHandlerRootView style = {styles.flex}>
                 <ListContextReset>
-                <KeyboardAvoidingView
-                    style = {styles.flex}
-                    behavior = "padding"
-                    enabled = {Platform.OS !== "web"}
-                >
-                    <View style = {[styles.flex, is_wide ? styles.center : [styles.bottom, { paddingTop: insets.top + spacing.sm }]]}>
-                        <Animated.View style = {[StyleSheet.absoluteFill, styles.backdrop, backdrop_style]}>
-                            <Pressable
-                                style = {StyleSheet.absoluteFill}
-                                onPress = {requestClose}
-                                accessibilityRole = "button"
-                                accessibilityLabel = {t("Zavrieť")}
-                            />
-                        </Animated.View>
-
-                        <Animated.View
-                            accessibilityViewIsModal
+                    <KeyboardAvoidingView
+                        style = {styles.flex}
+                        behavior = "padding"
+                        enabled = {Platform.OS !== "web"}
+                    >
+                        <View 
                             style = {[
-                                styles.panel,
-                                is_wide ? styles.panel_wide : styles.panel_sheet,
-                                { maxHeight: max_height },
-                                size === "large" ? { height: max_height } : null,
-                                panel_style,
+                                styles.flex, 
+                                is_wide ? styles.center : [styles.bottom, { paddingTop: insets.top + spacing.sm }]
                             ]}
                         >
-                            <GestureDetector gesture = {pan_gesture}>
-                                <View style = {styles.header_area}>
-                                    {!is_wide &&
-                                        <View style = {styles.handle} />
-                                    }
+                            <Animated.View style = {[StyleSheet.absoluteFill, styles.backdrop, backdrop_style]}>
+                                <Pressable
+                                    style = {StyleSheet.absoluteFill}
+                                    onPress = {requestClose}
+                                    accessibilityRole = "button"
+                                    accessibilityLabel = {t("Zavrieť")}
+                                />
+                            </Animated.View>
 
-                                    <View style = {styles.header}>
-                                        <View style = {styles.header_text}>
-                                            <Text
-                                                variant = "heading"
-                                                accessibilityRole = "header"
-                                                numberOfLines = {2}
-                                            >
-                                                {title}
-                                            </Text>
-                                            {!!subtitle &&
+                            <Animated.View
+                                accessibilityViewIsModal
+
+                                style = {[
+                                    styles.panel,
+                                    is_wide ? styles.panel_wide : styles.panel_sheet,
+                                    { maxHeight: max_height },
+                                    size === "large" ? { height: max_height } : null,
+                                    panel_style,
+                                ]}
+                            >
+                                <GestureDetector gesture = {pan_gesture}>
+                                    <View style = {styles.header_area}>
+                                        {!is_wide &&
+                                            <View style = {styles.handle} />
+                                        }
+
+                                        <View style = {styles.header}>
+                                            <View style = {styles.header_text}>
                                                 <Text
-                                                    variant = "callout"
-                                                    color = "text_secondary"
+                                                    variant = "heading"
+                                                    accessibilityRole = "header"
                                                     numberOfLines = {2}
                                                 >
-                                                    {subtitle}
+                                                    {title}
                                                 </Text>
-                                            }
+                                                
+                                                {!!subtitle &&
+                                                    <Text
+                                                        variant = "callout"
+                                                        color = "text_secondary"
+                                                        numberOfLines = {2}
+                                                    >
+                                                        {subtitle}
+                                                    </Text>
+                                                }
+                                            </View>
+
+                                            {header_right}
+
+                                            <IconButton
+                                                icon = "xmark"
+                                                accessibility_label = {t("Zavrieť")}
+                                                onPress = {requestClose}
+                                                is_disabled = {!is_dismissable}
+                                                variant = "soft"
+                                                size = {34}
+                                            />
                                         </View>
-
-                                        {header_right}
-
-                                        <IconButton
-                                            icon = "xmark"
-                                            accessibility_label = {t("Zavrieť")}
-                                            onPress = {requestClose}
-                                            is_disabled = {!is_dismissable}
-                                            variant = "soft"
-                                            size = {34}
-                                        />
                                     </View>
-                                </View>
-                            </GestureDetector>
+                                </GestureDetector>
 
-                            {content}
+                                {content}
 
-                            {!!footer && (
-                                <View style = {[styles.footer, { paddingBottom: is_wide || is_keyboard_open ? spacing.md : Math.max(insets.bottom, spacing.lg) }]}>
-                                    {footer}
-                                </View>
-                            )}
-                        </Animated.View>
-                    </View>
-                </KeyboardAvoidingView>
+                                {!!footer && (
+                                    <View style = {[styles.footer, { paddingBottom: is_wide || is_keyboard_open ? spacing.md : Math.max(insets.bottom, spacing.lg) }]}>
+                                        {footer}
+                                    </View>
+                                )}
+                            </Animated.View>
+                        </View>
+                    </KeyboardAvoidingView>
                 </ListContextReset>
             </GestureHandlerRootView>
         </Modal>
@@ -330,7 +408,7 @@ const styles = StyleSheet.create({
     },
 
     panel: {
-        flexShrink: 1, // Shrinks Above The Keyboard Instead Of Overflowing The Screen (Large Sheets Have A Fixed Height)
+        flexShrink: 1,
         minHeight: 0,
         backgroundColor: colors.surface,
         borderColor: colors.border,
@@ -402,7 +480,7 @@ const styles = StyleSheet.create({
     },
 
     footer: {
-        gap: spacing.sm, // Column Layout (Wrap Buttons In A Row View To Place Them Side By Side)
+        gap: spacing.sm,
         paddingHorizontal: spacing.xl,
         paddingTop: spacing.md,
         borderTopWidth: layout.hairline,

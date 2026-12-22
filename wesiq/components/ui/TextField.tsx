@@ -16,11 +16,11 @@ export interface TextFieldProps extends Omit<TextInputProps, "style"|"placeholde
     helper?:string,
     error?:string|null,
     icon?:IconName,
-    is_password?:boolean, // Adds The Show / Hide Toggle
+    is_password?:boolean,
     is_disabled?:boolean,
-    is_counter_visible?:boolean, // Shows "length / maxLength"
-    multiline_min_height?:number, // Starting Height Of A Multiline Field (Grows With The Text)
-    trailing?:ReactNode, // Content At The End Of The Field (For Example A Clear Button), The Text Stops Before It
+    is_counter_visible?:boolean,
+    multiline_min_height?:number,
+    trailing?:ReactNode,
     container_style?:StyleProp<ViewStyle>
 }
 
@@ -45,12 +45,13 @@ const TextField = forwardRef<ComponentRef<typeof TextInput>, TextFieldProps>(fun
     ...props
 }, ref) {
     const { t } = useTranslation() // Initializes The Translations
-    const [is_focused, setIsFocused] = useState<boolean>(false) // Stores The Information If The Input Is Focused
-    const [is_password_visible, setIsPasswordVisible] = useState<boolean>(false) // Stores The Information If The Password Is Shown (Hidden By Default)
-    const is_secure:boolean = is_password && !is_password_visible // Derived, So It Can't Drift Out Of Sync With The Icon
-    const revealFocusedInput = useRevealFocusedInput() // Scrolls The Field Above The Keyboard Inside A Sheet
 
-    const has_error:boolean = Boolean(error) // Stores The Information If There Is An Error
+    const [is_focused, setIsFocused] = useState<boolean>(false) // Stores The Information If The Input Is Focused
+    const [is_password_visible, setIsPasswordVisible] = useState<boolean>(false) // Stores The Information If The Password Is Visible
+    const is_secure:boolean = is_password && !is_password_visible // Checks If The Password Is Secure
+    const revealFocusedInput = useRevealFocusedInput() // Function For Reveal The Focused Input
+
+    const has_error:boolean = Boolean(error) // Checks If There Is An Error
     const border_color:string = has_error ? colors.danger : is_focused ? colors.primary : colors.border // Gets The Border Color
 
     return (
@@ -106,24 +107,31 @@ const TextField = forwardRef<ComponentRef<typeof TextInput>, TextFieldProps>(fun
                     maxFontSizeMultiplier = {1.5}
 
                     onFocus = {(event) => {
-                        setIsFocused(true) // Sets The Focused State
-                        revealFocusedInput?.() // Also Covers Moving Between Fields While The Keyboard Stays Open
+                        setIsFocused(true) // Sets The Information That The Input Is Focused
+                        revealFocusedInput?.() // Reveals The Focused Input
                         onFocus?.(event)
                     }}
 
                     onBlur = {(event) => {
-                        setIsFocused(false) // Sets The Focused State
+                        setIsFocused(false) // Sets The Information That The Input Isn't Focused
                         onBlur?.(event)
                     }}
 
                     onContentSizeChange = {(event) => {
-                        if(multiline && is_focused) revealFocusedInput?.() // Keeps The Caret Visible While A Multiline Field Grows
+                        if(multiline && is_focused) revealFocusedInput?.() // Reveals The Focused Input
                         onContentSizeChange?.(event)
                     }}
 
-                    style = {[styles.input, multiline ? styles.input_multiline : null, multiline && multiline_min_height !== undefined ? { minHeight: multiline_min_height } : null, Platform.OS === "web" ? styles.input_web : null]}
+                    style = {[
+                        styles.input, 
+                        multiline ? styles.input_multiline : null, 
+                        multiline && multiline_min_height !== undefined ? { minHeight: multiline_min_height } : null, 
+                        Platform.OS === "web" ? styles.input_web : null
+                    ]}
+
                     {...props}
-                    secureTextEntry = {is_secure} // After The Props, So A Passed Value Can't Override The Toggle
+
+                    secureTextEntry = {is_secure}
                 />
 
                 {!!trailing &&
@@ -132,7 +140,7 @@ const TextField = forwardRef<ComponentRef<typeof TextInput>, TextFieldProps>(fun
 
                 {is_password && (
                     <IconButton
-                        icon = {is_secure ? "eye-slash" : "eye"} // Shows The Current State: Crossed Eye While Hidden
+                        icon = {is_secure ? "eye-slash" : "eye"}
                         accessibility_label = {is_secure ? t("Zobraziť heslo") : t("Skryť heslo")}
                         onPress = {() => setIsPasswordVisible((previous:boolean) => !previous)}
                         size = {36}
@@ -150,6 +158,7 @@ const TextField = forwardRef<ComponentRef<typeof TextInput>, TextFieldProps>(fun
                             color = "danger"
                         />
                     }
+
                     <Text
                         variant = "caption"
                         color = {error ? "danger" : "text_muted"}
@@ -217,18 +226,18 @@ const styles = StyleSheet.create({
         color: colors.text,
         ...typography.body,
         fontFamily: fonts.body,
-        lineHeight: undefined, // A Fixed Line Height Misaligns The Caret On iOS
+        lineHeight: undefined,
     },
 
     trailing: {
         marginLeft: spacing.sm,
-        marginRight: -spacing.xs, // Pulls Round Buttons Closer To The Edge Like The Password Toggle
+        marginRight: -spacing.xs,
         alignItems: "center",
         justifyContent: "center",
     },
 
     input_web: {
-        outlineWidth: 0, // The Field Border Already Shows Focus
+        outlineWidth: 0,
     },
 
     input_multiline: {

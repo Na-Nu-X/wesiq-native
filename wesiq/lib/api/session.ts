@@ -1,21 +1,16 @@
-// Session Tokens (Short-Lived JWT Access Token + Rotating Refresh Token From The Django "native-api")
-// The Server Issues 15 Minute Access Tokens And 30 Day Refresh Tokens (Rotated And Blacklisted After Each Use),
-// So The App Refreshes The Access Token Before It Expires And Again When A Request Returns 401.
-
 import { API_URL } from "@/constants/general"
 import { getStoredString, removeStoredValue, setStoredString } from "@/lib/storage"
 import { isRecord } from "@/lib/api/guards"
 
 const REFRESH_PATH:string = "token/refresh/" // Defines The Refresh Path
-const REFRESH_TIMEOUT_MS:number = 15000 // Defines The Refresh Timeout MS
-const EXPIRY_MARGIN_SECONDS:number = 60 // Refreshes This Long Before The Access Token Expires
-
-// ---------- Unauthorized Listeners (The Logged In User Context Subscribes To Clear The User) ----------
+const REFRESH_TIMEOUT:number = 15000 // Defines The Refresh Timeout In MS
+const EXPIRY_MARGIN_SECONDS:number = 60 // Defines The Expiry Margin In Seconds
 
 type UnauthorizedListener = () => void
+
 const unauthorized_listeners:Set<UnauthorizedListener> = new Set() // Defines The Unauthorized Listeners
 
-// Function For Subscribe To Session Expiry (Returns The Unsubscribe Function)
+// Function For Subscribe To Session Expiry
 export const onUnauthorized = (listener:UnauthorizedListener):(() => void) => {
     unauthorized_listeners.add(listener)
 
@@ -29,28 +24,27 @@ export const notifyUnauthorized = ():void => {
     unauthorized_listeners.forEach((listener:UnauthorizedListener) => listener())
 }
 
-// ---------- Storage ----------
-
-// Function For Store Both Tokens After Login / Refresh
+// Function For Save The Session
 export const saveSession = async (access:string, refresh:string):Promise<void> => {
     await Promise.all([setStoredString("user_token", access), setStoredString("refresh_token", refresh)])
 }
 
-// Function For Remove Both Tokens
+// Function For Clear The Session
 export const clearSession = async ():Promise<void> => {
     await Promise.all([removeStoredValue("user_token"), removeStoredValue("refresh_token")])
 }
 
 // Function For End The Session (Removes The Tokens And Logs The User Out)
 export const endSession = async ():Promise<void> => {
-    await clearSession()
-    notifyUnauthorized()
+    await clearSession() // Clears The Session
+    notifyUnauthorized() // Notifies The Listeners
 }
 
-// Function For Read The Expiry (Unix Seconds) From A JWT (Null When It Isn't A Readable JWT)
+// Function For Read The Token Expiry From A JWT
 const getTokenExpiry = (token:string):number|null => {
     try {
         const payload:string|undefined = token.split(".")[1] // Gets The Payload
+
         if(!payload) return null
 
         const base64:string = payload.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(payload.length / 4) * 4, "=") // Gets The Base64
@@ -64,25 +58,24 @@ const getTokenExpiry = (token:string):number|null => {
     }
 }
 
-// Function For Check If Expiring Soon
+// Function For Check If The Session Is Expiring Soon
 const isExpiringSoon = (token:string):boolean => {
     const expiry:number|null = getTokenExpiry(token) // Gets The Expiry
     return expiry !== null && expiry - EXPIRY_MARGIN_SECONDS <= Date.now() / 1000
 }
 
-// ---------- Refresh ----------
+type RefreshResult = "refreshed"|"invalid"|"failed"
 
-type RefreshResult = "refreshed"|"invalid"|"failed" // "invalid" = The Session Is Over, "failed" = Network / Server Problem (Keep The Session)
-
-let refresh_in_flight:Promise<RefreshResult>|null = null // One Refresh At A Time (A Rotated Refresh Token Can Only Be Used Once)
+let refresh_in_flight:Promise<RefreshResult>|null = null // One Refresh At A Time
 
 // Function For Request The New Tokens
 const requestNewTokens = async ():Promise<RefreshResult> => {
-    const refresh_token:string|null = await getStoredString("refresh_token") // Gets The Refresh Token
+    const refresh_token:string|null = await getStoredString("refresh_token") // Gets The Refresh Token From The Storage
+
     if(!refresh_token) return "invalid"
 
     const controller:AbortController = new AbortController() // Gets The Controller
-    const timeout:ReturnType<typeof setTimeout> = setTimeout(() => controller.abort(), REFRESH_TIMEOUT_MS) // Gets The Timeout
+    const timeout:ReturnType<typeof setTimeout> = setTimeout(() => controller.abort(), REFRESH_TIMEOUT) // Sets The Timeout
 
     try {
         // Gets The Response
@@ -90,16 +83,17 @@ const requestNewTokens = async ():Promise<RefreshResult> => {
             method: "POST",
             headers: { "Accept": "application/json", "Content-Type": "application/json" },
             body: JSON.stringify({ refresh: refresh_token }),
-            signal: controller.signal,
+            signal: controller.signal
         })
 
         if(response.status === 400 || response.status === 401) return "invalid" // Expired, Blacklisted Or Malformed Refresh Token
         if(!response.ok) return "failed"
 
         const json:unknown = await response.json() // Gets The JSON
+
         if(!isRecord(json) || typeof json.access !== "string") return "failed"
 
-        await saveSession(json.access, typeof json.refresh === "string" ? json.refresh : refresh_token) // The Server Rotates The Refresh Token
+        await saveSession(json.access, typeof json.refresh === "string" ? json.refresh : refresh_token) // Saves The Session
         return "refreshed"
     }
 
@@ -108,11 +102,11 @@ const requestNewTokens = async ():Promise<RefreshResult> => {
     }
 
     finally {
-        clearTimeout(timeout)
+        clearTimeout(timeout) // Clears The Timeout
     }
 }
 
-// Function For Refresh The Access Token (Concurrent Callers Share One Request)
+// Function For Refresh The Session
 export const refreshSession = ():Promise<RefreshResult> => {
     if(!refresh_in_flight) {
         refresh_in_flight = requestNewTokens().finally(() => {
@@ -123,30 +117,33 @@ export const refreshSession = ():Promise<RefreshResult> => {
     return refresh_in_flight
 }
 
-// Function For Get An Access Token That Isn't About To Expire (Refreshes It First When Needed)
+// Function For Get The Access Token
 export const getAccessToken = async ():Promise<string|null> => {
     const access_token:string|null = await getStoredString("user_token") // Gets The Access Token
-    if(!access_token || !isExpiringSoon(access_token)) return access_token
+
+    if(!access_token || !isExpiringSoon(access_token)) return access_token // Returns The Access Token
 
     const result:RefreshResult = await refreshSession() // Gets The Result
 
     if(result === "invalid") {
-        await endSession()
+        await endSession() // Ends The Session
         return null
     }
 
-    return await getStoredString("user_token") // The New Token (Or The Old One When The Refresh Failed, The Server Decides)
+    return await getStoredString("user_token") // Gets The User Token From The Storage
 }
 
 // Function For Handle A 401 Response ("retry" = Send The Request Again With The New Token, "logged_out" = The Session Is Over, "failed" = Couldn't Refresh Right Now)
 export const recoverFromUnauthorized = async (sent_token:string):Promise<"retry"|"logged_out"|"failed"> => {
     const current_token:string|null = await getStoredString("user_token") // Gets The Current Token
+
     if(current_token && current_token !== sent_token) return "retry" // Another Request Already Refreshed The Token
 
     const result:RefreshResult = await refreshSession() // Gets The Result
+
     if(result === "refreshed") return "retry"
     if(result === "failed") return "failed"
 
-    await endSession()
+    await endSession() // Ends The Session
     return "logged_out"
 }

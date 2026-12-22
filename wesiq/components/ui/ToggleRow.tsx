@@ -6,7 +6,6 @@ import Icon from "./Icon"
 
 import type { IconName } from "./Icon"
 
-// React Native Web Uses Its Own Prop For The Thumb Color Of An Enabled Switch
 const WEB_SWITCH_PROPS:object = Platform.OS === "web" ? { activeThumbColor: colors.white } : {} // Defines The Web Switch Props
 
 export interface ToggleRowProps {
@@ -18,11 +17,17 @@ export interface ToggleRowProps {
     is_disabled?:boolean
 }
 
-export default function ToggleRow({ label, description, icon, value, onChange, is_disabled = false }:ToggleRowProps) {
-    // Function For Toggle The Value
+export default function ToggleRow({ 
+    label, 
+    description, 
+    icon, 
+    value, 
+    onChange, 
+    is_disabled = false 
+}:ToggleRowProps) {
+    // Function For Toggle
     const toggle = ():void => {
         if(is_disabled) return
-
         haptics.selection() // Plays The Haptic Feedback
         onChange(!value)
     }
@@ -49,6 +54,7 @@ export default function ToggleRow({ label, description, icon, value, onChange, i
 
             <View style = {styles.text}>
                 <Text variant = "body_strong">{label}</Text>
+
                 {!!description &&
                     <Text variant = "caption" color = "text_secondary">{description}</Text>
                 }
@@ -59,10 +65,10 @@ export default function ToggleRow({ label, description, icon, value, onChange, i
                 onValueChange = {toggle}
                 disabled = {is_disabled}
                 trackColor = {{ false: colors.surface_strong, true: colors.primary_solid }}
-                thumbColor = {Platform.OS === "ios" ? undefined : (value ? colors.white : colors.text_secondary)} // iOS Keeps Its Native White Thumb
+                thumbColor = {Platform.OS === "ios" ? undefined : (value ? colors.white : colors.text_secondary)}
                 ios_backgroundColor = {colors.surface_strong}
                 {...WEB_SWITCH_PROPS}
-                importantForAccessibility = "no-hide-descendants" // The Row Is The Accessible Element
+                importantForAccessibility = "no-hide-descendants"
                 accessibilityElementsHidden
             />
         </Pressable>

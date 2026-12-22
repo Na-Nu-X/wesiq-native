@@ -17,7 +17,7 @@ export interface AvatarUser {
 export interface AvatarProps {
     user:AvatarUser,
     size?:number,
-    is_ring_hidden?:boolean // Hides The Premium Ring (For Example In Dense Lists)
+    is_ring_hidden?:boolean
 }
 
 export default function Avatar({ 
@@ -31,9 +31,7 @@ export default function Avatar({
     const is_premium:boolean = !is_ring_hidden && user.subscription?.is_active === true // Stores The Information If The User Is A Subscriber
 
     const ring_width:number = size >= 56 ? 3 : 2 // Gets The Ring Width
-    const inner_size:number = is_premium ? size - ring_width * 2 - 2 : size // Gets The Size Inside The Ring
-
-    // Exact Half Sizes Instead Of radii.pill: On Android A Radius Larger Than The View (With A Border Or On expo-image) Can Render As A Square
+    const inner_size:number = is_premium ? size - ring_width * 2 - 2 : size // Gets The Inner Size
     const outer_radius:number = size / 2 // Gets The Outer Radius
     const inner_radius:number = inner_size / 2 // Gets The Inner Radius
 
@@ -74,10 +72,10 @@ export default function Avatar({
 
 const styles = StyleSheet.create({
     container: {
-        flexShrink: 0, // Never Squeezed Into An Oval In A Tight Row
+        flexShrink: 0,
         alignItems: "center",
         justifyContent: "center",
-        overflow: "hidden", // Clips The Picture To The Circle Even Where The Image Ignores Its Own Radius
+        overflow: "hidden",
     },
 
     fallback: {

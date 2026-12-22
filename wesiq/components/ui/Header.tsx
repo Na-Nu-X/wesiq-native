@@ -10,14 +10,22 @@ import type { ReactNode } from "react"
 export interface HeaderProps {
     title?:string,
     subtitle?:string,
-    is_large?:boolean, // Large Title Style (Top Level Screens)
+    is_large?:boolean,
     has_back_button?:boolean,
-    onBack?:() => void, // Defaults To Going Back (Or Home When There Is No History)
-    left?:ReactNode, // Replaces The Back Button
-    right?:ReactNode // Actions (Use IconButton)
+    onBack?:() => void,
+    left?:ReactNode,
+    right?:ReactNode
 }
 
-export default function Header({ title, subtitle, is_large = false, has_back_button = false, onBack, left, right }:HeaderProps) {
+export default function Header({ 
+    title, 
+    subtitle, 
+    is_large = false, 
+    has_back_button = false, 
+    onBack, 
+    left, 
+    right 
+}:HeaderProps) {
     const { t } = useTranslation() // Initializes The Translations
 
     // Function For Go Back
@@ -28,7 +36,7 @@ export default function Header({ title, subtitle, is_large = false, has_back_but
         }
 
         if(router.canGoBack()) router.back() // Goes Back
-        else router.replace("/") // Goes Home When Opened From A Deep Link
+        else router.replace("/") // Redirects To The Homepage
     }
 
     // Gets The Left Element
@@ -61,6 +69,7 @@ export default function Header({ title, subtitle, is_large = false, has_back_but
                         {title}
                     </Text>
                 }
+
                 {!!subtitle &&
                     <Text variant = "callout" color = "text_secondary">{subtitle}</Text>
                 }
@@ -83,6 +92,7 @@ export default function Header({ title, subtitle, is_large = false, has_back_but
                         {title}
                     </Text>
                 }
+
                 {!!subtitle &&
                     <Text
                         variant = "caption"
@@ -95,7 +105,14 @@ export default function Header({ title, subtitle, is_large = false, has_back_but
                 }
             </View>
 
-            <View style = {[styles.side, styles.side_right]}>{right}</View>
+            <View 
+                style = {[
+                    styles.side, 
+                    styles.side_right
+                ]}
+            >
+                {right}
+            </View>
         </View>
     )
 }

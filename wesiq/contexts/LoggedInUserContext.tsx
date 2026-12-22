@@ -24,15 +24,16 @@ const LoggedInUserContext = createContext<LoggedInUserContextValue>({
     refreshLoggedInUser: async () => null,
     logOut: async () => {},
     is_loading: true
-})
+})  
 
 // Checks The Fields The App Relies On
 const isLoggedInUserResponse = envelopeWith<{ logged_in_user:LoggedInUser }>({
-    logged_in_user: (value:unknown):value is LoggedInUser => isRecord(value) && typeof value.id === "number" && typeof value.username === "string",
+    logged_in_user: (value:unknown):value is LoggedInUser => isRecord(value) && typeof value.id === "number" && typeof value.username === "string"
 })
 
 export const LoggedInUserProvider = ({ children }:{ children:React.ReactNode }) => {
     const [logged_in_user, setLoggedInUser] = useState<LoggedInUser|null>(null) // Stores The Logged In User
+
     const [is_loading, setIsLoading] = useState<boolean>(true) // Stores The Information If The Logged In User Is Loading
 
     // Function For Get The Logged In User
@@ -45,15 +46,20 @@ export const LoggedInUserProvider = ({ children }:{ children:React.ReactNode }) 
                 return null
             }
 
-            const response:ApiResult<{ success:boolean, message:string, logged_in_user:LoggedInUser }> = await apiGet("get-logged-in-user/", { guard: isLoggedInUserResponse }) // Sends The GET Request To The Server
+            // Sends The Request To The Get Logged In User API
+            const loaded_logged_in_user_response:ApiResult<{ 
+                success:boolean, 
+                message:string, 
+                logged_in_user:LoggedInUser 
+            }> = await apiGet("get-logged-in-user/", { guard: isLoggedInUserResponse })
 
-            if(!response.ok) {
-                if(response.error.kind === "unauthorized") setLoggedInUser(null) // Removes The Logged In User
+            if(!loaded_logged_in_user_response.ok) {
+                if(loaded_logged_in_user_response.error.kind === "unauthorized") setLoggedInUser(null) // Removes The Logged In User
                 return null
             }
 
-            setLoggedInUser(response.data.logged_in_user) // Sets The Logged In User
-            return response.data.logged_in_user
+            setLoggedInUser(loaded_logged_in_user_response.data.logged_in_user) // Sets The Logged In User
+            return loaded_logged_in_user_response.data.logged_in_user // Returns The Logged In User
         }
 
         finally {
@@ -61,37 +67,42 @@ export const LoggedInUserProvider = ({ children }:{ children:React.ReactNode }) 
         }
     }, [])
 
-    // Function For Log Out (Removes The Tokens, The User And Their Device Data; The Notification Socket Closes With The User)
+    // Function For Log Out
     const logOut = useCallback(async ():Promise<void> => {
-        await Promise.all([clearSession(), removeStoredValue("searched_users_history"), removeStoredValue("processing_posts")])
+        await Promise.all([clearSession(), removeStoredValue("searched_users_history"), removeStoredValue("processing_posts")]) // Removes The Searched Users History From The Storage
 
-        // Signs Out Of Google, So The Next Google Login Lets The User Pick An Account (Fails Harmlessly When Nobody Signed In With Google Or On Web)
         try {
-            await GoogleSignin.signOut()
+            await GoogleSignin.signOut() // Signs Out Of Google (Next Google Login Lets The User Pick An Account)
         }
 
         catch(error) {
             console.warn(i18n.t("Odhlásenie z Google účtu zlyhalo."), error)
         }
 
-        setLoggedInUser(null) // Sets The Logged In User
+        setLoggedInUser(null) // Removes The Logged In User
     }, [])
 
     // Initializes The Get Logged In User And Logout On Expired Token
     useEffect(() => {
         getLoggedInUser() // Gets The Logged In User
-
-        return onUnauthorized(() => setLoggedInUser(null)) // Removes The Logged In User When Any Request Returns 401
+        return onUnauthorized(() => setLoggedInUser(null)) // Removes The Logged In User (When Any Request Returns 401)
     }, [getLoggedInUser])
 
     return (
-        <LoggedInUserContext.Provider value = {{ logged_in_user, setLoggedInUser, refreshLoggedInUser: getLoggedInUser, logOut, is_loading }}>
+        <LoggedInUserContext.Provider 
+            value = {{ 
+                logged_in_user, 
+                setLoggedInUser, 
+                refreshLoggedInUser: getLoggedInUser, 
+                logOut, 
+                is_loading 
+            }}
+        >
             {children}
         </LoggedInUserContext.Provider>
     )
 }
 
-// Function For The Logged In User Hook
 export const useLoggedInUser = ():LoggedInUserContextValue => {
     return useContext(LoggedInUserContext)
 }

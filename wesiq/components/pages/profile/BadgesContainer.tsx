@@ -16,12 +16,12 @@ type BadgesContainerProps = {
     profile:Profile|null
 }
 
-const BLUE_RARITY = "#3b82f6" // Defines The Blue Rarity Color
-const GREEN_RARITY = "#10b981" // Defines The Green Rarity Color
-const YELLOW_RARITY = "#f59e0b" // Defines The Yellow Rarity Color
-const ORANGE_RARITY = "#fa541c" // Defines The Orange Rarity Color
-const RED_RARITY = "#ef4444" // Defines The Red Rarity Color
-const PURPLE_RARITY = "#8b5cf6" // Defines The Purple Rarity Color
+const BLUE_RARITY:string = "#3b82f6" // Defines The Blue Rarity Color
+const GREEN_RARITY:string = "#10b981" // Defines The Green Rarity Color
+const YELLOW_RARITY:string = "#f59e0b" // Defines The Yellow Rarity Color
+const ORANGE_RARITY:string = "#fa541c" // Defines The Orange Rarity Color
+const RED_RARITY:string = "#ef4444" // Defines The Red Rarity Color
+const PURPLE_RARITY:string = "#8b5cf6" // Defines The Purple Rarity Color
 
 export default function BadgesContainer({ is_found, profile }:BadgesContainerProps) {
     const { t } = useTranslation() // Initializes The Translations
@@ -32,6 +32,7 @@ export default function BadgesContainer({ is_found, profile }:BadgesContainerPro
     let badges_amount:number = 0 // Stores The Badges Amount
 
     if(profile) {
+        // Sets The Badges Amount
         badges_amount = [
             profile.role === "developer",
             profile.subscription && profile.subscription.is_active,
@@ -50,7 +51,7 @@ export default function BadgesContainer({ is_found, profile }:BadgesContainerPro
 
     const remaining_empty_badges:number = MAX_EMPTY_BADGES - badges_amount // Gets The Number Of Remaining Empty Badges
 
-    // Function For Toggle Show / Hide Tooltip
+    // Function For Toggle Show Tooltip
     const toggleShowTooltip = (key:string) => {
         // Sets The Tooltips
         setTooltip((previous_tooltip:string|null) => {
@@ -78,71 +79,85 @@ export default function BadgesContainer({ is_found, profile }:BadgesContainerPro
                     width = "50%"
                     top = {-40}
                 />)}
+
                 {tooltip === "subscriber" && (<Tooltip
                     text = {profile.subscription && profile.subscription.plan === "premium" ? t("Prémiový predplatiteľ") : t("Základný predplatiteľ")}
                     width = "50%"
                     top = {-40}
                 />)}
+
                 {tooltip === "donations" && (<Tooltip
                     text = {t("Prispievateľ")}
                     width = "50%"
                     top = {-40}
                 />)}
+
                 {tooltip === "level" && (<Tooltip
                     text = {t("Level")}
                     width = "50%"
                     top = {-40}
                 />)}
+
                 {tooltip === "xp" && (<Tooltip
                     text = {t("Získané XP")}
                     width = "50%"
                     top = {-40}
                 />)}
+
                 {tooltip === "max_activity_streak" && (<Tooltip
                     text = {t("Najdlhšia rada aktivity")}
                     width = "50%"
                     top = {-40}
                 />)}
+
                 {tooltip === "years_since_registration" && (<Tooltip
                     text = {t("Roky od registrácie")}
                     width = "50%"
                     top = {-40}
                 />)}
+
                 {tooltip === "total_activities" && (<Tooltip
                     text = {t("Zaznamenané aktivity")}
                     width = "50%"
                     top = {-40}
                 />)}
+
                 {tooltip === "followers" && (<Tooltip
                     text = {t("Počet sledovateľov")}
                     width = "50%"
                     top = {-40}
                 />)}
+
                 {tooltip === "posts" && (<Tooltip
                     text = {t("Počet príspevkov")}
                     width = "50%"
                     top = {-40}
                 />)}
+
                 {tooltip === "received_likes" && (<Tooltip
                     text = {t("Získané lajky")}
                     width = "50%"
                     top = {-40}
                 />)}
+
                 {tooltip === "written_comments" && (<Tooltip
                     text = {t("Napísané komentáre")}
                     width = "50%"
                     top = {-40}
                 />)}
+
                 {tooltip === "no_day_off_week" && (<Tooltip
                     text = {t("Týždeň bez oddychu")}
                     width = "50%"
                     top = {-40}
                 />)}
+
                 {tooltip === "xmas_activity" && (<Tooltip
                     text = {t("Vianočná aktivita")}
                     width = "50%"
                     top = {-40}
                 />)}
+
                 {tooltip === "new_year_new_goals" && (<Tooltip
                     text = {t("Novoročná aktivita")}
                     width = "50%"
@@ -885,7 +900,7 @@ export default function BadgesContainer({ is_found, profile }:BadgesContainerPro
                                 key = {index}
                                 className = "badge"
                                 style = {styles.badge}
-                            /> // Creates An Empty Badge
+                            />
                         )
                     ))}
                 </ScrollView>
@@ -948,23 +963,13 @@ const styles = StyleSheet.create({
         borderColor: transparentize(SECONDARY_COLOR, 0.8),
         borderRadius: 55 / 2,
         userSelect: "none",
-        // transition: transform 0.3s ease;
-
-        // &:hover {
-        //     transform: scale(1.1);
-        //     cursor: pointer;
-        // }
     },
 
     badge_text: {
         position: "absolute",
         fontSize: 22,
         fontWeight: "bold",
-        includeFontPadding: false, // Android: Centers The Number Vertically Like On iOS
-
-        // span {
-        //     text-align: center;
-        // }
+        includeFontPadding: false,
     },
 
     badge_icon: {
@@ -975,94 +980,89 @@ const styles = StyleSheet.create({
         backgroundColor: transparentize(BLUE_RARITY, 0.85),
         color: BLUE_RARITY,
         borderColor: transparentize(BLUE_RARITY, 0.7),
-        boxShadow: `0px 0px 16px ${transparentize(BLUE_RARITY, 0.5)}`, // Glow (Same On Android, iOS And Web; Android Elevation Shows A Dark Disc Through The Translucent Badge)
+        boxShadow: `0px 0px 16px ${transparentize(BLUE_RARITY, 0.5)}`,
     },
 
     badge_green_rarity: {
         backgroundColor: transparentize(GREEN_RARITY, 0.85),
         color: GREEN_RARITY,
         borderColor: transparentize(GREEN_RARITY, 0.7),
-        boxShadow: `0px 0px 16px ${transparentize(GREEN_RARITY, 0.5)}`, // Glow (Same On Android, iOS And Web; Android Elevation Shows A Dark Disc Through The Translucent Badge)
+        boxShadow: `0px 0px 16px ${transparentize(GREEN_RARITY, 0.5)}`,
     },
 
     badge_yellow_rarity: {
         backgroundColor: transparentize(YELLOW_RARITY, 0.85),
         color: YELLOW_RARITY,
         borderColor: transparentize(YELLOW_RARITY, 0.7),
-        boxShadow: `0px 0px 16px ${transparentize(YELLOW_RARITY, 0.5)}`, // Glow (Same On Android, iOS And Web; Android Elevation Shows A Dark Disc Through The Translucent Badge)
+        boxShadow: `0px 0px 16px ${transparentize(YELLOW_RARITY, 0.5)}`,
     },
 
     badge_orange_rarity: {
         backgroundColor: transparentize(ORANGE_RARITY, 0.85),
         color: ORANGE_RARITY,
         borderColor: transparentize(ORANGE_RARITY, 0.7),
-        boxShadow: `0px 0px 16px ${transparentize(ORANGE_RARITY, 0.5)}`, // Glow (Same On Android, iOS And Web; Android Elevation Shows A Dark Disc Through The Translucent Badge)
+        boxShadow: `0px 0px 16px ${transparentize(ORANGE_RARITY, 0.5)}`,
     },
 
     badge_red_rarity: {
         backgroundColor: transparentize(RED_RARITY, 0.85),
         color: RED_RARITY,
         borderColor: transparentize(RED_RARITY, 0.7),
-        boxShadow: `0px 0px 16px ${transparentize(RED_RARITY, 0.5)}`, // Glow (Same On Android, iOS And Web; Android Elevation Shows A Dark Disc Through The Translucent Badge)
+        boxShadow: `0px 0px 16px ${transparentize(RED_RARITY, 0.5)}`,
     },
 
     badge_developer: {
         backgroundColor: transparentize(RED_RARITY, 0.85),
         color: RED_RARITY,
         borderColor: transparentize(RED_RARITY, 0.7),
-        boxShadow: `0px 0px 16px ${transparentize(RED_RARITY, 0.5)}`, // Glow (Same On Android, iOS And Web; Android Elevation Shows A Dark Disc Through The Translucent Badge)
+        boxShadow: `0px 0px 16px ${transparentize(RED_RARITY, 0.5)}`,
     },
 
     badge_purple_rarity: {
         backgroundColor: transparentize(PURPLE_RARITY, 0.85),
         color: PURPLE_RARITY,
         borderColor: transparentize(PURPLE_RARITY, 0.7),
-        boxShadow: `0px 0px 16px ${transparentize(PURPLE_RARITY, 0.5)}`, // Glow (Same On Android, iOS And Web; Android Elevation Shows A Dark Disc Through The Translucent Badge)
+        boxShadow: `0px 0px 16px ${transparentize(PURPLE_RARITY, 0.5)}`,
     },
 
     badge_xp_text: {
         alignItems: "center",
         justifyContent: "center",
         lineHeight: 1,
-
-        // span {
-        //     line-height: 1;
-        //     font-weight: normal;
-        // }
     },
 
     badge_subscriber: {
         backgroundColor: transparentize(YELLOW_RARITY, 0.85),
         color: YELLOW_RARITY,
         borderColor: transparentize(YELLOW_RARITY, 0.7),
-        boxShadow: `0px 0px 16px ${transparentize(YELLOW_RARITY, 0.5)}`, // Glow (Same On Android, iOS And Web; Android Elevation Shows A Dark Disc Through The Translucent Badge)
+        boxShadow: `0px 0px 16px ${transparentize(YELLOW_RARITY, 0.5)}`,
     },
 
     badge_max_activity_streak: {
         backgroundColor: transparentize(YELLOW_RARITY, 0.85),
         color: YELLOW_RARITY,
         borderColor: transparentize(YELLOW_RARITY, 0.7),
-        boxShadow: `0px 0px 16px ${transparentize(YELLOW_RARITY, 0.5)}`, // Glow (Same On Android, iOS And Web; Android Elevation Shows A Dark Disc Through The Translucent Badge)
+        boxShadow: `0px 0px 16px ${transparentize(YELLOW_RARITY, 0.5)}`,
     },
 
     badge_no_day_off_week: {
         backgroundColor: transparentize(YELLOW_RARITY, 0.85),
         color: YELLOW_RARITY,
         borderColor: transparentize(YELLOW_RARITY, 0.7),
-        boxShadow: `0px 0px 16px ${transparentize(YELLOW_RARITY, 0.5)}`, // Glow (Same On Android, iOS And Web; Android Elevation Shows A Dark Disc Through The Translucent Badge)
+        boxShadow: `0px 0px 16px ${transparentize(YELLOW_RARITY, 0.5)}`,
     },
 
     badge_xmas_activity: {
         backgroundColor: transparentize("#dc2626", 0.88),
         color: "#dc2626",
         borderColor: transparentize("#dc2626", 0.6),
-        boxShadow: `0px 0px 16px ${transparentize("#dc2626", 0.5)}`, // Glow (Same On Android, iOS And Web; Android Elevation Shows A Dark Disc Through The Translucent Badge)
+        boxShadow: `0px 0px 16px ${transparentize("#dc2626", 0.5)}`,
     },
 
     badge_new_year_new_goals: {
         backgroundColor: transparentize("#eab308", 0.9),
         color: "#a57e05",
         borderColor: transparentize("#eab308", 0.5),
-        boxShadow: `0px 0px 16px ${transparentize("#eab308", 0.5)}`, // Glow (Same On Android, iOS And Web; Android Elevation Shows A Dark Disc Through The Translucent Badge)
+        boxShadow: `0px 0px 16px ${transparentize("#eab308", 0.5)}`,
     },
 })

@@ -21,7 +21,13 @@ export const FullscreenVideoPlayer = ({ url, onClose }:FullscreenVideoPlayerProp
     })
 
     return (
-        <View style = {{ flex: 1, backgroundColor: "black", justifyContent: "center" }}>
+        <View 
+            style = {{ 
+                flex: 1, 
+                backgroundColor: "black", 
+                justifyContent: "center",
+            }}
+        >
             <VideoView 
                 player = {video_player} 
                 style = {{ width: "100%", height: "100%" }} 

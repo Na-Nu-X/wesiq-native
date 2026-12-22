@@ -12,10 +12,10 @@ export type IconButtonVariant = "plain"|"soft"|"solid"|"danger"
 
 export interface IconButtonProps {
     icon:IconName,
-    accessibility_label:string, // Required Because The Button Has No Visible Text
+    accessibility_label:string,
     onPress:() => void,
     variant?:IconButtonVariant,
-    size?:number, // Visual Size Of The Circle (The Touch Target Is Always At Least 44)
+    size?:number,
     icon_color?:ColorToken,
     is_solid_icon?:boolean,
     is_disabled?:boolean,
@@ -25,10 +25,29 @@ export interface IconButtonProps {
 
 // Defines The Backgrounds
 const BACKGROUNDS:Record<IconButtonVariant, { idle:string, pressed:string, icon:ColorToken }> = {
-    plain: { idle: colors.transparent, pressed: colors.primary_soft, icon: "text" },
-    soft: { idle: colors.surface_raised, pressed: colors.surface_pressed, icon: "text" },
-    solid: { idle: colors.primary_solid, pressed: colors.primary_solid_pressed, icon: "on_primary" },
-    danger: { idle: colors.danger_soft, pressed: "rgba(255, 92, 106, 0.24)", icon: "danger" },
+    plain: { 
+        idle: colors.transparent, 
+        pressed: colors.primary_soft, 
+        icon: "text" 
+    },
+
+    soft: { 
+        idle: colors.surface_raised, 
+        pressed: colors.surface_pressed, 
+        icon: "text" 
+    },
+
+    solid: { 
+        idle: colors.primary_solid, 
+        pressed: colors.primary_solid_pressed, 
+        icon: "on_primary" 
+    },
+
+    danger: { 
+        idle: colors.danger_soft, 
+        pressed: "rgba(255, 92, 106, 0.24)", 
+        icon: "danger" 
+    }
 }
 
 export default function IconButton({
@@ -43,8 +62,14 @@ export default function IconButton({
     badge_count,
     style,
 }:IconButtonProps) {
-    const background = BACKGROUNDS[variant] // Gets The Background Colors
-    const touch_slop:number = Math.max(0, (layout.min_touch_target - size) / 2) // Extends The Touch Target To 44
+    // Gets The Background
+    const background:{
+        idle:string,
+        pressed:string,
+        icon:"text"|"danger"|"transparent"|"background"|"background_deep"|"surface"|"surface_raised"|"surface_pressed"|"surface_strong"|"border"|"border_strong"|"divider"|"primary"|"primary_text"|"primary_solid"|"primary_solid_pressed"|"primary_soft"|"on_primary"|"text_secondary"|"text_muted"|"text_accent"|"spinner"|"success"|"success_soft"|"danger_soft"|"warning"|"warning_soft"|"premium"|"premium_soft"|"overlay"|"white"|"black"
+    } = BACKGROUNDS[variant]
+
+    const touch_slop:number = Math.max(0, (layout.min_touch_target - size) / 2) // Gets The Touch Slop
 
     return (
         <Pressable
@@ -61,11 +86,13 @@ export default function IconButton({
 
             style = {({ pressed }:PressableStateCallbackType) => [
                 styles.button,
+
                 {
                     width: size,
                     height: size,
                     backgroundColor: pressed ? background.pressed : background.idle,
                 },
+
                 is_disabled ? styles.disabled : null,
                 style,
             ]}

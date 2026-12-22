@@ -1,44 +1,40 @@
-// Web Video Playback: hls.js For The .m3u8 Streams (Same As The Website) And Keeping The Position When The
-// Player Moves Between The Post And The Fullscreen View (Each View Has Its Own <video> Element On Web)
-
 import { useEffect } from "react"
 import HlsJs, { ErrorTypes, Events } from "hls.js"
 
+import type { ErrorData } from "hls.js"
 import type { VideoPlayer } from "expo-video"
 
-// Stores The Information If hls.js Plays The Stream: Preferred Whenever Supported, Like On The Website (Chrome's Own
-// HLS Playback Is New And Stalls After Seeking); Browsers Without Media Source Extensions Fall Back To Native HLS
-export const needs_hls_library:boolean = typeof window !== "undefined" && HlsJs.isSupported() // eslint-disable-line import/no-named-as-default-member
+export const needs_hls_library:boolean = typeof window !== "undefined" && HlsJs.isSupported() // Checks If It Needs HLS Library
 
-// The Parts Of The expo-video Web Player Used Here (It Mounts One <video> Per VideoView)
 interface WebVideoPlayer {
     _mountedVideos?:Set<HTMLVideoElement>,
     _error:{ message:string }|null,
-    status:string, // Setting "error" Emits statusChange With _error
+    status:string,
     play:() => void,
     mountVideoView:(video:HTMLVideoElement) => void,
     unmountVideoView:(video:HTMLVideoElement) => void
 }
 
 interface PlaybackState {
-    time:number, // Seconds
+    time:number,
     is_playing:boolean
 }
 
-const last_states:WeakMap<object, PlaybackState> = new WeakMap() // Where Each Player Was When Its Last <video> Went Away
+const last_states:WeakMap<object, PlaybackState> = new WeakMap() // Gets The Last States
 
-const MAX_NETWORK_RETRIES:number = 2 // A Missing Stream (404) Would Otherwise Be Retried Forever
+const MAX_NETWORK_RETRIES:number = 2 // Defines The Maximum Network Retries
 
-// Function For Attach To Every <video> Of The Player (hls.js When A Stream Is Given, Position Handover Always; Returns The Cleanup)
+// Function For Attach The Player
 const attachPlayer = (player:VideoPlayer, hls_uri:string|null, user_token:string|null):(() => void) => {
-    const web_player = player as unknown as WebVideoPlayer // Gets The Web Player
+    const web_player:WebVideoPlayer = player as unknown as WebVideoPlayer // Gets The Web Player
     const instances:Map<HTMLVideoElement, HlsJs|null> = new Map() // Gets The Instances
 
-    // Function For Attach To One <video>
+    // Function For Attach To One Video Element
     const attach = (video:HTMLVideoElement):void => {
         if(instances.has(video)) return
 
-        const resume:PlaybackState|undefined = last_states.get(player) // Position Of The Previous View / Quality
+        const resume:PlaybackState|undefined = last_states.get(player) // Gets The Resume (Position Of The Previous View / Quality)
+
         last_states.delete(player)
 
         if(resume) {
@@ -53,23 +49,24 @@ const attachPlayer = (player:VideoPlayer, hls_uri:string|null, user_token:string
             return
         }
 
-        // The Token Goes With The Playlist And Every Segment, So The Server Can Check Access To Private Posts
+        // Creates The HLS
         const hls:HlsJs = new HlsJs({
             xhrSetup: (xhr:XMLHttpRequest) => {
                 if(user_token) xhr.setRequestHeader("Authorization", `Bearer ${user_token}`)
             },
         })
-        let network_retries:number = 0 // Gets The Network Retries
-        if(web_player.status === "error") web_player.status = "loading" // A Retry Starts Clean, So A New Failure Is Reported Again
 
-        // Recovers From Network / Media Hiccups Like The Website Player, Then Reports The Error Through The Player Status
-        hls.on(Events.ERROR, (_event, data) => {
+        let network_retries:number = 0 // Stores The Network Retries
+
+        if(web_player.status === "error") web_player.status = "loading"
+
+        hls.on(Events.ERROR, (_event:Events.ERROR, data:ErrorData) => {
             if(!data.fatal) return
 
-            const is_manifest_error:boolean = data.details.startsWith("manifest") // hls.js Already Retried Loading The Playlist
+            const is_manifest_error:boolean = data.details.startsWith("manifest") // Checks If It Is Manifest Error
 
             if(data.type === ErrorTypes.NETWORK_ERROR && !is_manifest_error && network_retries < MAX_NETWORK_RETRIES) {
-                network_retries += 1
+                network_retries += 1 // Increases The Network Retries
                 hls.startLoad()
             }
 
@@ -79,7 +76,7 @@ const attachPlayer = (player:VideoPlayer, hls_uri:string|null, user_token:string
                 hls.destroy()
                 instances.set(video, null)
                 web_player._error = { message: data.details }
-                web_player.status = "error" // Shows The Error State In The Post
+                web_player.status = "error"
             }
         })
 
@@ -88,7 +85,7 @@ const attachPlayer = (player:VideoPlayer, hls_uri:string|null, user_token:string
         instances.set(video, hls)
     }
 
-    // Function For Detach From One <video> (Remembers Where It Was)
+    // Function For Detach From One Video Element
     const detach = (video:HTMLVideoElement):void => {
         if(!instances.has(video)) return
         last_states.set(player, { time: video.currentTime, is_playing: !video.paused })
@@ -96,16 +93,14 @@ const attachPlayer = (player:VideoPlayer, hls_uri:string|null, user_token:string
         instances.delete(video)
     }
 
-    web_player._mountedVideos?.forEach(attach) // Videos Mounted Before (The Post View)
+    web_player._mountedVideos?.forEach(attach)
 
-    // expo-video Calls video.play() Without Handling The Rejection (No Source, Interrupted By pause()), Which Shows Up As
-    // An Uncaught Error; The Failure Itself Reaches The UI Through The Player Status
     const play = web_player.play.bind(web_player) // Gets The Play
+
     web_player.play = ():void => {
         web_player._mountedVideos?.forEach((video:HTMLVideoElement) => { video.play().catch(() => {}) })
     }
 
-    // Videos Mounted Later (The Fullscreen View) Are Handled Too
     const mountVideoView = web_player.mountVideoView.bind(web_player) // Gets The Mount Video View
     const unmountVideoView = web_player.unmountVideoView.bind(web_player) // Gets The Unmount Video View
 
@@ -123,12 +118,11 @@ const attachPlayer = (player:VideoPlayer, hls_uri:string|null, user_token:string
         web_player.mountVideoView = mountVideoView
         web_player.unmountVideoView = unmountVideoView
         web_player.play = play
-        instances.forEach((_hls, video:HTMLVideoElement) => detach(video)) // A Quality Switch Resumes From Here
+        instances.forEach((_hls, video:HTMLVideoElement) => detach(video))
     }
 }
 
-// Function For Initialize hls.js (When Needed) And The Position Handover For The Player
+// Function For Use The HLS Source
 export const useHlsSource = (player:VideoPlayer, hls_uri:string|null, user_token:string|null):void => {
-    // Initializes The Attachment Of The HLS Source To The Player
-    useEffect(() => attachPlayer(player, needs_hls_library ? hls_uri : null, user_token), [player, hls_uri, user_token])
+    useEffect(() => attachPlayer(player, needs_hls_library ? hls_uri : null, user_token), [player, hls_uri, user_token]) // Initializes The Attachment Of The HLS Source To The Player
 }

@@ -13,9 +13,13 @@ type TooltipProps = {
     top?:number
 }
 
-// Centering Uses Layout (Not A Percentage translateX): The Native Animated Driver On Android Crashes On Percentage Transforms
-export const Tooltip = ({ text, orientation = "top", width = "100%", top = -10 }:TooltipProps) => {
-    const animated_scale = useState(() => new Animated.Value(0))[0] // Animates The Scale
+export const Tooltip = ({ 
+    text, 
+    orientation = "top", 
+    width = "100%", 
+    top = -10 
+}:TooltipProps) => {
+    const animated_scale:Animated.Value = useState(() => new Animated.Value(0))[0] // Animates The Scale
 
     // Initializes The Show Animation
     useEffect(() => {
@@ -43,7 +47,9 @@ export const Tooltip = ({ text, orientation = "top", width = "100%", top = -10 }
                 {!is_top_oriented &&
                     <View style = {styles.tooltip_triangle_right} />
                 }
+
                 <Text style = {[styles.tooltip_body, is_top_oriented ? styles.tooltip_body_top : null]}>{text}</Text>
+
                 {is_top_oriented &&
                     <View style = {styles.tooltip_triangle_top} />
                 }
@@ -56,20 +62,20 @@ const styles = StyleSheet.create({
     tooltip_wrapper: {
         position: "absolute",
         zIndex: 100,
-        elevation: 100, // Android Draws Siblings With Elevation Above zIndex
+        elevation: 100,
     },
 
     tooltip_wrapper_top: {
         left: 0,
         right: 0,
-        alignItems: "center", // Centers The Tooltip Horizontally
+        alignItems: "center",
     },
 
     tooltip_wrapper_right: {
         top: 0,
         bottom: 0,
         left: "100%",
-        justifyContent: "center", // Centers The Tooltip Vertically
+        justifyContent: "center",
         marginLeft: 10,
     },
 

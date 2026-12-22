@@ -1,5 +1,3 @@
-// Legacy Colors (Kept While Screens Move To The Design Tokens In "@/theme", Don't Use In New Code)
-
 import { colors } from "@/theme"
 
 export const MAIN_COLOR:string = colors.background // Defines The Main Color
@@ -16,10 +14,10 @@ export const YELLOW_COLOR:string = colors.warning // Defines The Yellow Color
 
 // Function For Adding The Transparency (Amount 0 = Opaque, 1 = Fully Transparent)
 export function transparentize(hex_color:string, amount:number):string {
-    const clamped_amount:number = Math.min(1, Math.max(0, amount)) // Clamps The Amount Between 0 And 1
+    const clamped_amount:number = Math.min(1, Math.max(0, amount)) // Gets The Clamped Amount (Between 0 And 1)
     const alpha_value:number = Math.round((1 - clamped_amount) * 255) // Gets The Alpha Value
     const alpha_hex:string = alpha_value.toString(16).padStart(2, "0") // Gets The Alpha Hex
-    const clean_hex:string = hex_color.startsWith("#") ? hex_color.slice(0, 7) : `#${hex_color.slice(0, 6)}` // Gets The Hex Without Alpha
+    const clean_hex:string = hex_color.startsWith("#") ? hex_color.slice(0, 7) : `#${hex_color.slice(0, 6)}` // Gets The Clean Hex (Without Alpha)
 
     return `${clean_hex}${alpha_hex}` // Returns The Color
 }

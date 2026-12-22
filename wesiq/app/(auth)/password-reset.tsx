@@ -118,7 +118,7 @@ export default function PasswordResetScreen() {
             return
         }
 
-        await Promise.all([removeStoredValue("password_reset_start_time"), removeStoredValue("identifier")]) // Removes The Password Reset Start Time And The Identifier To The Storage
+        await Promise.all([removeStoredValue("password_reset_start_time"), removeStoredValue("identifier")]) // Removes The Password Reset Start Time And The Identifier From The Storage
         haptics.success()
         showAlert(t("Heslo bolo zmenené"), t("Teraz sa môžete prihlásiť novým heslom.")) // Shows The Alert
 

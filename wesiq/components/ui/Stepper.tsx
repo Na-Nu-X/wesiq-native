@@ -1,5 +1,3 @@
-// Number Stepper For Reps, Sets, Seconds (Buttons + Direct Input, Values Are Always Clamped)
-
 import { useState } from "react"
 import { StyleSheet, TextInput, View } from "react-native"
 import { useTranslation } from "react-i18next"
@@ -14,10 +12,10 @@ export interface StepperProps {
     min?:number,
     max?:number,
     step?:number,
-    label?:string, // Visible Caption Under The Value (For Example "reps")
-    accessibility_label:string, // For Example "Repetitions Of Set 1"
-    formatValue?:(value:number) => string, // Display Formatting (For Example Seconds As "1:30")
-    is_compact?:boolean // Smaller Buttons (Two Steppers In One Row)
+    label?:string,
+    accessibility_label:string,
+    formatValue?:(value:number) => string,
+    is_compact?:boolean
 }
 
 // Function For Clamp The Value Into The Range
@@ -25,22 +23,23 @@ const clamp = (value:number, min:number, max:number):number => Math.min(max, Mat
 
 export default function Stepper({ value, onChange, min = 0, max = 999, step = 1, label, accessibility_label, formatValue, is_compact = false }:StepperProps) {
     const { t } = useTranslation() // Initializes The Translations
-    const [draft, setDraft] = useState<string|null>(null) // Stores The Typed Text While Editing
+
+    const [draft, setDraft] = useState<string|null>(null) // Stores The Draft
 
     // Function For Change The Value By The Step
     const changeBy = (delta:number):void => {
         const next_value:number = clamp(value + delta, min, max) // Gets The Next Value
-        if(next_value === value) return
 
+        if(next_value === value) return
         haptics.selection() // Plays The Haptic Feedback
         onChange(next_value)
     }
 
-    // Function For Commit The Typed Value
+    // Function For Commit The Draft
     const commitDraft = ():void => {
         if(draft === null) return
 
-        const parsed:number = parseInt(draft.replace(/[^0-9]/g, ""), 10) // Parses The Number
+        const parsed:number = parseInt(draft.replace(/[^0-9]/g, ""), 10) // Gets The Parsed Number
         onChange(clamp(Number.isNaN(parsed) ? value : parsed, min, max))
         setDraft(null) // Sets The Draft
     }
@@ -115,7 +114,7 @@ const styles = StyleSheet.create({
     },
 
     value_container: {
-        width: 60, // Fixed Width (A TextInput Would Otherwise Grow To Its Default Width On Web)
+        width: 60,
         alignItems: "center",
     },
 

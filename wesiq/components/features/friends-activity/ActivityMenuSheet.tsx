@@ -8,7 +8,7 @@ import { haptics } from "@/lib/haptics"
 import { confirmAction, showAlert } from "@/lib/alert"
 import { emitAppEvent } from "@/lib/events"
 import { formatUsername } from "@/lib/format"
-import { deleteFriendsActivity, editFriendActivitySetting } from "@/lib/api/endpoints/activity"
+import { deleteFriendsActivity, editFriendActivitySettings } from "@/lib/api/endpoints/activity"
 import { useLoggedInUser } from "@/contexts/LoggedInUserContext"
 import { MenuRow } from "../posts/PostMenuSheet"
 
@@ -52,7 +52,7 @@ export default function ActivityMenuSheet({
             [setting]: value 
         })
 
-        const edited_friends_activity_settings_response:ApiResult<ApiEnvelope> = await editFriendActivitySetting(shown_activity.id, setting, value) // Sends The Request To The Edit Friends Activity Settings API
+        const edited_friends_activity_settings_response:ApiResult<ApiEnvelope> = await editFriendActivitySettings(shown_activity.id, setting, value) // Sends The Request To The Edit Friends Activity Settings API
 
         if(!edited_friends_activity_settings_response.ok) {
             onActivityChange(previous)

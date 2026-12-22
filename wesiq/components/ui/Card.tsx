@@ -15,24 +15,70 @@ export interface CardProps {
 }
 
 // Defines The Variant Styles
-const VARIANT_STYLES = {
-    default: { backgroundColor: colors.surface, borderColor: colors.border },
-    raised: { backgroundColor: colors.surface_raised, borderColor: colors.border },
-    outlined: { backgroundColor: colors.transparent, borderColor: colors.border_strong },
-    highlighted: { backgroundColor: colors.primary_soft, borderColor: colors.border_strong },
+const VARIANT_STYLES:{
+    readonly default:{
+        readonly backgroundColor: "#0e1528",
+        readonly borderColor: "rgba(91, 140, 255, 0.14)"
+    },
+
+    readonly raised:{
+        readonly backgroundColor: "#141d36",
+        readonly borderColor: "rgba(91, 140, 255, 0.14)"
+    },
+
+    readonly outlined:{
+        readonly backgroundColor: "transparent",
+        readonly borderColor: "rgba(91, 140, 255, 0.32)"
+    },
+
+    readonly highlighted:{
+        readonly backgroundColor: "rgba(91, 140, 255, 0.14)",
+        readonly borderColor: "rgba(91, 140, 255, 0.32)"
+    }
+} = {
+    default: { 
+        backgroundColor: colors.surface, 
+        borderColor: colors.border 
+    },
+
+    raised: { 
+        backgroundColor: colors.surface_raised, 
+        borderColor: colors.border 
+    },
+
+    outlined: { 
+        backgroundColor: colors.transparent, 
+        borderColor: colors.border_strong 
+    },
+
+    highlighted: { 
+        backgroundColor: colors.primary_soft, 
+        borderColor: colors.border_strong 
+    }
 } as const
 
-export default function Card({ children, padding = "lg", variant = "default", onPress, accessibility_label, style }:CardProps) {
+export default function Card({ 
+    children, 
+    padding = "lg", 
+    variant = "default", 
+    onPress, 
+    accessibility_label, 
+    style 
+}:CardProps) {
     // Gets The Card Style
     const card_style:StyleProp<ViewStyle> = [
         styles.card,
         VARIANT_STYLES[variant],
         { padding: spacing[padding] },
         variant === "raised" ? shadows.md : null,
-        style,
+        style
     ]
 
-    if(!onPress) return <View style = {card_style}>{children}</View>
+    if(!onPress) {
+        return (
+            <View style = {card_style}>{children}</View>
+        )
+    }
 
     return (
         <Pressable
@@ -49,7 +95,7 @@ export default function Card({ children, padding = "lg", variant = "default", on
 const styles = StyleSheet.create({
     card: {
         borderWidth: layout.hairline,
-        borderRadius: radii.lg, // No "overflow: hidden" Because It Would Clip The iOS Shadow Of Raised Cards
+        borderRadius: radii.lg, 
     },
 
     pressed: {

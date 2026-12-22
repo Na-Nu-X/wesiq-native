@@ -1,5 +1,3 @@
-// Authentication Endpoints (Login, Registration, Password Reset)
-
 import { apiPost } from "@/lib/api/client"
 import { envelopeWith, isString } from "@/lib/api/guards"
 import { saveSession } from "@/lib/api/session"
@@ -13,31 +11,35 @@ export interface LoginResponse extends ApiEnvelope {
 
 const isLoginResponse = envelopeWith<{ access:string, refresh:string }>({ access: isString, refresh: isString }) // Checks If It Is Login Response
 
-// Function For Clean A Login Identifier (E-mail, Username Or @username; Removes Spaces And Invisible Characters Mobile Keyboards Insert)
-export const normalizeLoginIdentifier = (identifier:string):string => identifier.replace(/[\u200B-\u200D\u2060\uFEFF]/g, "").trim()
+export const normalizeLoginIdentifier = (identifier:string):string => identifier.replace(/[\u200B-\u200D\u2060\uFEFF]/g, "").trim() // Function For Normalize A Login Identifier
 
-// Function For Log In (Stores The Tokens On Success; The Server Accepts An E-mail, A Username Or An @username)
+// Function For Log In
 export const login = async (identifier:string, password:string):Promise<ApiResult<LoginResponse>> => {
-    const response:ApiResult<LoginResponse> = await apiPost<LoginResponse>("login/", { identifier: normalizeLoginIdentifier(identifier), password }, { is_authenticated: false, guard: isLoginResponse }) // Gets The Response
+    const login_response:ApiResult<LoginResponse> = await apiPost<LoginResponse>("login/", { identifier: normalizeLoginIdentifier(identifier), password }, { is_authenticated: false, guard: isLoginResponse }) // Sends The Request To The Login API
 
-    if(response.ok) await saveSession(response.data.access, response.data.refresh) // Keeps The Refresh Token, The Access Token Expires After 15 Minutes
-    return response
+    if(login_response.ok) await saveSession(login_response.data.access, login_response.data.refresh) // Keeps The Refresh Token, The Access Token Expires After 15 Minutes
+    return login_response
 }
 
-// Function For Log In With Google (The Server Verifies The ID Token, Then Finds Or Creates The Account; Stores The Tokens On Success)
+// Function For Log In With Google
 export const googleLogin = async (id_token:string, language:string):Promise<ApiResult<LoginResponse>> => {
-    const response:ApiResult<LoginResponse> = await apiPost<LoginResponse>("auth/google/", { id_token, language },{ is_authenticated: false, guard: isLoginResponse }) // Gets The Response
+    const google_login_response:ApiResult<LoginResponse> = await apiPost<LoginResponse>("auth/google/", { id_token, language },{ is_authenticated: false, guard: isLoginResponse }) // Sends The Request To The Google Login API
 
-    if(response.ok) await saveSession(response.data.access, response.data.refresh)
-    return response
+    if(google_login_response.ok) await saveSession(google_login_response.data.access, google_login_response.data.refresh)
+    return google_login_response
 }
 
-// Function For Log In With Apple (Apple Only Gives The Name On The First Sign-In, So It Is Sent Along With The Identity Token)
-export const appleLogin = async (identity_token:string, first_name:string, last_name:string, language:string):Promise<ApiResult<LoginResponse>> => {
-    const response:ApiResult<LoginResponse> = await apiPost<LoginResponse>("auth/apple/", { identity_token, first_name, last_name, language },{ is_authenticated: false, guard: isLoginResponse }) // Gets The Response
+// Function For Log In With Apple
+export const appleLogin = async (
+    identity_token:string, 
+    first_name:string, 
+    last_name:string, 
+    language:string
+):Promise<ApiResult<LoginResponse>> => {
+    const apple_login_response:ApiResult<LoginResponse> = await apiPost<LoginResponse>("auth/apple/", { identity_token, first_name, last_name, language },{ is_authenticated: false, guard: isLoginResponse }) // Sends The Request To The Apple Login API
 
-    if(response.ok) await saveSession(response.data.access, response.data.refresh)
-    return response
+    if(apple_login_response.ok) await saveSession(apple_login_response.data.access, apple_login_response.data.refresh)
+    return apple_login_response
 }
 
 export interface RegistrationData {
@@ -45,32 +47,31 @@ export interface RegistrationData {
     last_name:string,
     username:string,
     email_address:string,
-    phone_number:string, // Optional (Empty String When Not Entered)
+    phone_number:string,
     password:string,
     password_check:string,
-    language:string, // Language Of The Confirmation E-mail ("sk", "cs", "en", "es", "fr", "uk", "ru", "pt-br", "zh-hans")
-    age_confirmation:boolean // The User Confirmed Being At Least 13 Years Old (Required By The Server And The Privacy Policy)
+    language:string,
+    age_confirmation:boolean
 }
 
-// Function For Register (The Server Sends A Confirmation E-mail)
+// Function For Register
 export const register = (data:RegistrationData):Promise<ApiResult<ApiEnvelope>> => {
-    return apiPost("register/", data, { is_authenticated: false })
+    return apiPost("register/", data, { is_authenticated: false }) // Sends The Request To The Register API
 }
 
 // Function For Request A Password Reset Code
 export const requestPasswordResetCode = (identifier:string):Promise<ApiResult<ApiEnvelope>> => {
-    return apiPost("get-password-reset-code/", { identifier }, { is_authenticated: false })
+    return apiPost("get-password-reset-code/", { identifier }, { is_authenticated: false }) // Sends The Request To The Get Password Reset Code API
 }
 
-// Function For Map The App Language To The Server's Language Codes
-// Function For Set A New Password With The Emailed 6-Digit Code (The Identifier Tells The Server Whose Code It Is, The User Isn't Logged In)
+// Function For Reset The Password
 export const resetPassword = (identifier:string|null, password_reset_code:string, new_password:string):Promise<ApiResult<ApiEnvelope>> => {
-    return apiPost("password-reset/", { identifier, password_reset_code, new_password }, { is_authenticated: false })
+    return apiPost("password-reset/", { identifier, password_reset_code, new_password }, { is_authenticated: false }) // Sends The Request To The Password Reset API
 }
 
-// Function For Convert To Server Language
+// Function For Convert To The Server Language Format
 export const toServerLanguage = (app_language:string):string => {
-    const normalized:string = app_language.toLowerCase().replace("_", "-") // Normalizes The Code
+    const normalized:string = app_language.toLowerCase().replace("_", "-") // Gets The Normalized Code
     const supported:string[] = ["sk", "cs", "en", "es", "fr", "uk", "ru", "pt-br", "zh-hans"] // Gets The Supported
 
     if(supported.includes(normalized)) return normalized

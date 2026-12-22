@@ -22,48 +22,54 @@ export interface SegmentedControlProps<T extends string> {
     style?:StyleProp<ViewStyle>
 }
 
-export default function SegmentedControl<T extends string>({ options, value, onChange, accessibility_label, style }:SegmentedControlProps<T>) {
+export default function SegmentedControl<T extends string>({ 
+    options, 
+    value, 
+    onChange, 
+    accessibility_label, 
+    style 
+}:SegmentedControlProps<T>) {
     return (
         <View
             accessibilityRole = "tablist"
             accessibilityLabel = {accessibility_label}
             style = {[styles.container, style]}
         >
-            {options.map((option:SegmentOption<T>) => {
-                const is_selected:boolean = option.value === value // Stores The Information If The Option Is Selected
+            {options.map((one_option:SegmentOption<T>) => {
+                const is_selected:boolean = one_option.value === value // Stores The Information If The Option Is Selected
 
                 return (
                     <Pressable
-                        key = {option.value}
+                        key = {one_option.value}
                         accessibilityRole = "tab"
                         accessibilityState = {{ selected: is_selected }}
-                        accessibilityLabel = {option.badge ? `${option.label} (${option.badge})` : option.label}
+                        accessibilityLabel = {one_option.badge ? `${one_option.label} (${one_option.badge})` : one_option.label}
 
                         onPress = {() => {
                             if(is_selected) return
-
                             haptics.selection() // Plays The Haptic Feedback
-                            onChange(option.value)
+                            onChange(one_option.value)
                         }}
 
                         style = {[styles.segment, is_selected ? styles.segment_selected : null]}
                     >
-                        {!!option.icon &&
+                        {!!one_option.icon &&
                             <Icon
-                                name = {option.icon}
+                                name = {one_option.icon}
                                 size = {13}
                                 color = {is_selected ? "text" : "text_muted"}
                             />
                         }
+
                         <Text
                             variant = "label"
                             color = {is_selected ? "text" : "text_muted"}
                             numberOfLines = {1}
                         >
-                            {option.label}
+                            {one_option.label}
                         </Text>
 
-                        {option.badge !== undefined && option.badge > 0 && (
+                        {one_option.badge !== undefined && one_option.badge > 0 && (
                             <View style = {styles.badge}>
                                 <Text
                                     variant = "caption"
@@ -71,7 +77,7 @@ export default function SegmentedControl<T extends string>({ options, value, onC
                                     is_tabular
                                     style = {styles.badge_text}
                                 >
-                                    {option.badge}
+                                    {one_option.badge}
                                 </Text>
                             </View>
                         )}
